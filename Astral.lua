@@ -9800,6 +9800,14 @@ do
             Library:SafeCallback(Slider.Changed, Slider.Value)
         end
 
+        --// A typed number follows the same rounding as dragging. \\--
+        local function SetTypedValue(Text: string)
+            local Num = tonumber(Text)
+            if Num then
+                Slider:SetValue(Round(Num, Slider.Rounding))
+            end
+        end
+
         function Slider:SetDisabled(Disabled: boolean)
             Slider.Disabled = Disabled
 
@@ -9885,13 +9893,7 @@ do
                 InputTextBox.Visible = false
                 DisplayLabel.Visible = true
 
-                local Num = tonumber(InputTextBox.Text)
-                if not Num then
-                    return
-                end
-
-                Num = Round(Num, Slider.Rounding)
-                Slider:SetValue(Num)
+                SetTypedValue(InputTextBox.Text)
             end)
 
             InputTextBox.Focused:Connect(function()
@@ -9960,21 +9962,13 @@ do
             end
 
             local StartMouseX = Mouse.X
-            local StartBarX = Bar.AbsolutePosition.X
             local StartBarWidth = math.max(Bar.AbsoluteSize.X, 1)
-            local StartScale = math.clamp((StartMouseX - StartBarX) / StartBarWidth, 0, 1)
+            local StartScale = math.clamp((StartMouseX - Bar.AbsolutePosition.X) / StartBarWidth, 0, 1)
 
+            --// The whole drag is measured against the bar as it was when pressed. A UI scale slider
+            --// resizes its own bar at every step; restarting from the new size (and the rounded value)
+            --// made the value drift away from the mouse. \\--
             while IsDragInput(Input) do
-
-                local CurrentBarX = Bar.AbsolutePosition.X
-                local CurrentBarWidth = math.max(Bar.AbsoluteSize.X, 1)
-                if CurrentBarX ~= StartBarX or CurrentBarWidth ~= StartBarWidth then
-                    StartScale = math.clamp((Slider.Value - Slider.Min) / math.max(Slider.Max - Slider.Min, 1e-6), 0, 1)
-                    StartBarX = CurrentBarX
-                    StartBarWidth = CurrentBarWidth
-                    StartMouseX = Mouse.X
-                end
-
                 local DeltaX = Mouse.X - StartMouseX
                 local Scale = math.clamp(StartScale + (DeltaX / StartBarWidth), 0, 1)
 
@@ -10017,7 +10011,7 @@ do
 
             local function ExitEditMode(Commit: boolean)
                 if Commit then
-                    Slider:SetValue(ValueBox.Text)
+                    SetTypedValue(ValueBox.Text)
                 end
 
                 ValueBox.Visible = false
@@ -10038,7 +10032,7 @@ do
         if InlineValueBox then
             InlineValueBox.FocusLost:Connect(function(Enter)
                 if Enter then
-                    Slider:SetValue(InlineValueBox.Text)
+                    SetTypedValue(InlineValueBox.Text)
                 end
 
                 InlineValueBox.Text = tostring(Slider.Value)
