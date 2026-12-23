@@ -15,9 +15,10 @@ if AstralFolder and AstralFolder:FindFirstChild("Astral") then
     SaveManager = require(AstralFolder:WaitForChild("Addons"):WaitForChild("SaveManager"))
     ThemeManager = require(AstralFolder:WaitForChild("Addons"):WaitForChild("ThemeManager"))
 else
-    Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua"))()
-    SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua"))()
-    ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua"))()
+    -- "true" skips Roblox's HTTP cache. Without it an update can load a new file next to an old one.
+    Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua", true))()
+    SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua", true))()
+    ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua", true))()
 end
 
 SaveManager:SetLibrary(Library)
