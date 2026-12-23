@@ -58,8 +58,6 @@ do
     SaveManager.LoadingOrder = {}
     SaveManager.UseLoadingOrder = false
 
-    SaveManager.AutoloadConfig = nil
-
     SaveManager.CurrentConfig = nil
     SaveManager._Loading = false
 
@@ -175,75 +173,71 @@ do
         self.Library = Library
 
         if Library and typeof(Library) == "table" then
-            if Library.Toggled then
-                warn("[SaveManager] SetLibrary() was called AFTER Library:CreateWindow(). " ..
-                    "The window may have already auto-shown with default/unloaded values. " ..
-                    "Call SaveManager:SetLibrary(Library) BEFORE Library:CreateWindow(...) instead.")
-            end
-
+            --// Call this before Library:CreateWindow(), or the window shows default values first.
             Library.DeferAutoShowTo = self
         end
     end
 
     function SaveManager:IgnoreThemeSettings()
         self:SetIgnoreIndexes({
-            "BackgroundColor", "MainColor", "AccentColor", "OutlineColor", "FontColor", "FontFace", "BackgroundImage",
+            "BackgroundColor", "MainColor", "AccentColor", "OutlineColor", "FontColor", "GradientColor", "FontFace", "BackgroundImage",
             "ThemeManager_ThemeList", "ThemeManager_CustomThemeList", "ThemeManager_CustomThemeName", "ThemeManager_ThemeJSON",
         })
     end
 
-    function SaveManager:CheckSubFolder(CreateFolder)
-        if typeof(self.SubFolder) ~= "string" or self.SubFolder == "" then return false end
+    --// Config scopes: "Global" configs are shared by every account on this machine,
+    --// "Per-User" configs live in a folder named after the account's UserId.
+    local ScopeGlobal, ScopeUser = "Global", "Per-User"
+    SaveManager.Scope = ScopeGlobal
+    SaveManager.ScopeGlobal = ScopeGlobal
+    SaveManager.ScopeUser = ScopeUser
 
-        if CreateFolder == true then
-            if not isfolder(self.Folder .. "/settings/" .. self.SubFolder) then
-                makefolder(self.Folder .. "/settings/" .. self.SubFolder)
-            end
-        end
+    local ReservedNames = { autoload = true, active = true }
 
-        return true
+    local function GetUserId(): string
+        local player = Players.LocalPlayer
+        return tostring(player and player.UserId or 0)
     end
 
-    function SaveManager:GetPaths()
-        local paths = {}
-
-        local parts = self.Folder:split("/")
+    local function EnsureFolder(path: string)
+        local parts = path:split("/")
         for idx = 1, #parts do
-            local path = table.concat(parts, "/", 1, idx)
-            if not table.find(paths, path) then paths[#paths + 1] = path end
-        end
-
-        paths[#paths + 1] = self.Folder .. "/settings"
-
-        if self:CheckSubFolder(false) then
-            local subFolder = self.Folder .. "/settings/" .. self.SubFolder
-            parts = subFolder:split("/")
-
-            for idx = 1, #parts do
-                local path = table.concat(parts, "/", 1, idx)
-                if not table.find(paths, path) then paths[#paths + 1] = path end
+            local sub = table.concat(parts, "/", 1, idx)
+            if not isfolder(sub) then
+                pcall(makefolder, sub)
             end
         end
+    end
 
-        return paths
+    function SaveManager:GetRootFolder(): string
+        local folder = self.Folder .. "/settings"
+        if typeof(self.SubFolder) == "string" and self.SubFolder ~= "" then
+            folder = folder .. "/" .. self.SubFolder
+        end
+
+        return folder
+    end
+
+    function SaveManager:GetConfigFolder(scope: string?): string
+        local root = self:GetRootFolder()
+        if (scope or self.Scope) == ScopeUser then
+            return root .. "/users/" .. GetUserId()
+        end
+
+        return root
     end
 
     function SaveManager:BuildFolderTree()
-        local paths = self:GetPaths()
+        EnsureFolder(self:GetConfigFolder(ScopeGlobal))
 
-        for i = 1, #paths do
-            local str = paths[i]
-            if isfolder(str) then continue end
-
-            makefolder(str)
+        if self.Scope == ScopeUser then
+            EnsureFolder(self:GetConfigFolder(ScopeUser))
         end
     end
 
     function SaveManager:CheckFolderTree()
-        if isfolder(self.Folder) then return end
-        SaveManager:BuildFolderTree()
-
-        task.wait(0.1)
+        if isfolder(self:GetConfigFolder()) then return end
+        self:BuildFolderTree()
     end
 
     function SaveManager:SetIgnoreIndexes(list)
@@ -262,12 +256,46 @@ do
         self:BuildFolderTree()
     end
 
-    function SaveManager:GetFilePath(name)
-        local file = self.Folder .. "/settings/" .. name .. ".json"
-        if self:CheckSubFolder(true) then
-            file = self.Folder .. "/settings/" .. self.SubFolder .. "/" .. name .. ".json"
+    function SaveManager:GetFilePath(name, scope)
+        self:CheckFolderTree()
+        return self:GetConfigFolder(scope) .. "/" .. name .. ".json"
+    end
+
+    --// Remembers which scope and config were last selected, so the next launch picks them back up.
+    function SaveManager:ReadActiveState()
+        local path = self:GetRootFolder() .. "/active.txt"
+        if not isfile(path) then return {} end
+
+        local ok, content = pcall(readfile, path)
+        if not ok or typeof(content) ~= "string" then return {} end
+
+        local decoded
+        ok, decoded = pcall(HttpService.JSONDecode, HttpService, content)
+        if ok and typeof(decoded) == "table" then
+            return decoded
         end
-        return file
+
+        return {}
+    end
+
+    function SaveManager:WriteActiveState()
+        pcall(function()
+            EnsureFolder(self:GetRootFolder())
+
+            local state = self:ReadActiveState()
+            state.scope = self.Scope
+
+            if self.Scope == ScopeUser then
+                if typeof(state.users) ~= "table" then
+                    state.users = {}
+                end
+                state.users[GetUserId()] = self.CurrentConfig
+            else
+                state.global = self.CurrentConfig
+            end
+
+            writefile(self:GetRootFolder() .. "/active.txt", HttpService:JSONEncode(state))
+        end)
     end
 
     function SaveManager:SetLoadingOrder(Enabled: boolean, Order: { string }?)
@@ -279,7 +307,7 @@ do
         if not name or name:gsub(" ", "") == "" then
             return false, "no config file is selected"
         end
-        if string.lower(name) == "autoload" then
+        if ReservedNames[string.lower(name)] then
             return false, "Invalid config name provided"
         end
         self:CheckFolderTree()
@@ -450,8 +478,15 @@ do
             end)
         end
 
+        --// At startup the values are applied over several frames. \\--
+        local SliceStart = os.clock()
         for _, Entry in Queue do
             pcall(self.Parser[Entry.object.Type].Load, Entry.object, Entry.value)
+
+            if self._StartupLoad and os.clock() - SliceStart > 0.008 and coroutine.isyieldable() then
+                task.wait()
+                SliceStart = os.clock()
+            end
         end
 
         task.defer(function()
@@ -473,10 +508,6 @@ do
         local success = pcall(delfile, file)
         if not success then return false, "delete file error" end
 
-        if name == SaveManager.AutoloadConfig then
-            SaveManager:DeleteAutoloadConfig()
-        end
-
         return true
     end
 
@@ -484,14 +515,8 @@ do
         local success, data = pcall(function()
             self:CheckFolderTree()
 
-            local list = {}
             local out = {}
-
-            if self:CheckSubFolder(true) then
-                list = listfiles(self.Folder .. "/settings/" .. self.SubFolder)
-            else
-                list = listfiles(self.Folder .. "/settings")
-            end
+            local list = listfiles(self:GetConfigFolder())
             if typeof(list) ~= "table" then list = {} end
 
             for i = 1, #list do
@@ -508,7 +533,7 @@ do
 
                     if char == "/" or char == "\\" then
                         local name = file:sub(pos + 1, start - 1)
-                        if name ~= "autoload" then
+                        if not ReservedNames[name] then
                             table.insert(out, name)
                         end
                     end
@@ -521,10 +546,10 @@ do
         end)
 
         if not success then
-            if self.Library then
-                self.Library:Notify({ Title = "SaveManager", Description = "Failed to load config list: " .. tostring(data), Time = 4 })
-            else
-                warn("Failed to load config list: " .. tostring(data))
+            --// This runs on a timer, so only complain once.
+            if not self._ListErrorShown then
+                self._ListErrorShown = true
+                self.Library:Notify({ Title = "SaveManager", Description = "Could not read the config list: " .. tostring(data), Time = 5 })
             end
 
             return {}
@@ -533,109 +558,23 @@ do
         return data
     end
 
+    --// Keeps the "Config file" dropdown in sync with the folder. Runs on the watcher timer,
+    --// so new/removed files show up without any refresh button.
     function SaveManager:RefreshDropdown()
-        local dropdown = self.Library.Options.SaveManager_ConfigList
+        local dropdown = self.Library and self.Library.Options.SaveManager_ConfigList
         if not dropdown then return end
 
         local list = self:RefreshConfigList()
+        local key = self.Scope .. "|" .. tostring(self.CurrentConfig) .. "|" .. table.concat(list, "\n")
+        if key == self._ListKey then return end
+        self._ListKey = key
+
+        self._SyncingUI = true
         dropdown:SetValues(list)
-
         if self.CurrentConfig and table.find(list, self.CurrentConfig) then
-            dropdown.Value = self.CurrentConfig
-            dropdown:Display()
+            dropdown:SetValue(self.CurrentConfig)
         end
-    end
-
-    function SaveManager:GetAutoloadConfig()
-        self:CheckFolderTree()
-
-        local folder = self.Folder .. "/settings"
-        if self:CheckSubFolder(false) then
-            folder = self.Folder .. "/settings/" .. self.SubFolder
-        end
-
-        local autoloadPath = folder .. "/autoload.txt"
-        if not isfile(autoloadPath) then
-            return "none", false, "Autoload config is not set"
-        end
-
-        local success, name = pcall(readfile, autoloadPath)
-        if not (success and typeof(name) == "string") then
-            return "none", false, name
-        end
-
-        local file = self:GetFilePath(name)
-        if not isfile(file) then
-            return "none", false, "Config file not found"
-        end
-
-        SaveManager.AutoloadConfig = name
-        return name, true
-    end
-
-    function SaveManager:SaveAutoloadConfig(name)
-        if not name or name:gsub(" ", "") == "" then
-            return false, "No config is selected"
-        end
-        self:CheckFolderTree()
-
-        local folder = self.Folder .. "/settings"
-        if self:CheckSubFolder(false) then
-            folder = self.Folder .. "/settings/" .. self.SubFolder
-        end
-
-        if not isfile(self:GetFilePath(name)) then
-            return false, "Config does not exist"
-        end
-
-        local success, err = pcall(writefile, folder .. "/autoload.txt", name)
-        if not success then
-            return false, err
-        end
-
-        SaveManager.AutoloadConfig = name
-        return true
-    end
-
-    function SaveManager:LoadAutoloadConfig()
-        local name, success, err = self:GetAutoloadConfig()
-        if not success then
-            if err ~= "Autoload config is not set" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Failed to load autoload config: " .. tostring(err), Time = 4 })
-            end
-
-            return
-        end
-
-        local loadSuccess, loadErr = self:Load(name)
-        if not loadSuccess then
-            self.Library:Notify({ Title = "SaveManager", Description = "Failed to load autoload config: " .. tostring(loadErr), Time = 4 })
-            return
-        end
-
-        self.Library:Notify({ Title = "SaveManager", Description = string.format("Successfully loaded autoload config %q.", name), Time = 3 })
-    end
-
-    function SaveManager:DeleteAutoloadConfig()
-        self:CheckFolderTree()
-
-        local folder = self.Folder .. "/settings"
-        if self:CheckSubFolder(false) then
-            folder = self.Folder .. "/settings/" .. self.SubFolder
-        end
-
-        local autoloadPath = folder .. "/autoload.txt"
-        if not isfile(autoloadPath) then
-            return false, "Autoload config is not set"
-        end
-
-        local success, err = pcall(delfile, autoloadPath)
-        if not success then
-            return false, err
-        end
-
-        SaveManager.AutoloadConfig = nil
-        return true
+        self._SyncingUI = false
     end
 
     function SaveManager:SaveJSON()
@@ -823,55 +762,136 @@ do
         end)
     end
 
+    --// Picks the config to use on startup (creating one when the scope has none) and loads it.
     function SaveManager:EnsureStartupConfig()
-        local name = GetDefaultConfigName()
-        local list = self:RefreshConfigList()
+        local state = self:ReadActiveState()
 
-        if table.find(list, name) then
-            self:Load(name)
-        else
-            self:ResetToDefaults()
-            self.CurrentConfig = name
-            self:Save(name)
+        if not self._ScopeRestored then
+            self._ScopeRestored = true
+            if state.scope == ScopeGlobal or state.scope == ScopeUser then
+                self.Scope = state.scope
+            end
         end
 
-        return name
+        self:BuildFolderTree()
+
+        local Selected
+        if self.Scope == ScopeUser then
+            if typeof(state.users) == "table" then
+                Selected = state.users[GetUserId()]
+            end
+        else
+            Selected = state.global
+
+            --// Older versions stored an "autoload" config name; keep honoring it.
+            local legacyPath = self:GetRootFolder() .. "/autoload.txt"
+            if Selected == nil and isfile(legacyPath) then
+                local ok, legacyName = pcall(readfile, legacyPath)
+                if ok and typeof(legacyName) == "string" then
+                    Selected = legacyName
+                end
+            end
+        end
+
+        local list = self:RefreshConfigList()
+        local DefaultName = self.Scope == ScopeUser and "Default" or GetDefaultConfigName()
+
+        local Name
+        if typeof(Selected) == "string" and table.find(list, Selected) then
+            Name = Selected
+        elseif table.find(list, DefaultName) then
+            Name = DefaultName
+        elseif #list > 0 then
+            Name = list[1]
+        end
+
+        if Name then
+            self:Load(Name)
+        else
+            --// No config yet: create one from the current defaults.
+            self:ResetToDefaults()
+            self.CurrentConfig = DefaultName
+            self:Save(DefaultName)
+        end
+
+        self:WriteActiveState()
+        return self.CurrentConfig
     end
 
-    local function ShowDialog(Condition, Index, Title, Description, DestructiveText, DestructiveAction)
-        if Condition() == false then
-            return DestructiveAction()
+    --// Switch to another config in the current scope. The config being left is saved first.
+    function SaveManager:SelectConfig(name: string, silent: boolean?)
+        if typeof(name) ~= "string" or name == "" or name == self.CurrentConfig then
+            return false
         end
 
-        local Window = SaveManager.Library.Window
-        if not Window or not Window.AddDialog then
-            return DestructiveAction()
+        self:AutoSave()
+
+        local success, err = self:Load(name)
+        if not success then
+            self.Library:Notify({ Title = "SaveManager", Description = "Failed to load config: " .. tostring(err), Time = 4 })
+            self._ListKey = nil
+            self:RefreshDropdown()
+            return false
         end
 
-        return Window:AddDialog(Index, {
-            Title = Title,
-            Description = Description,
-            AutoDismiss = false,
-            FooterButtons = {
-                Cancel = {
-                    Title = "Cancel",
-                    Variant = "Ghost",
-                    Order = 1,
-                    Callback = function(Dialog)
-                        Dialog:Dismiss()
-                    end,
-                },
-                DestructiveAction = {
-                    Title = DestructiveText,
-                    Variant = "Destructive",
-                    Order = 2,
-                    Callback = function(Dialog)
-                        Dialog:Dismiss()
-                        DestructiveAction()
-                    end,
-                },
-            },
-        })
+        self:WriteActiveState()
+
+        if not silent then
+            self.Library:Notify({ Title = "SaveManager", Description = string.format("Using config %q.", name), Time = 3 })
+        end
+
+        return true
+    end
+
+    --// Switch between Global and Per-User configs.
+    function SaveManager:SetScope(scope: string)
+        if scope ~= ScopeGlobal and scope ~= ScopeUser then
+            return false, "Invalid config scope"
+        end
+        if scope == self.Scope then
+            return true
+        end
+
+        self:AutoSave()
+
+        self.Scope = scope
+        self.CurrentConfig = nil
+        self:EnsureStartupConfig()
+
+        self._ListKey = nil
+        self:RefreshDropdown()
+
+        return true
+    end
+
+    --// Creates a new config from the current settings and starts using it.
+    function SaveManager:CreateConfig(name: string)
+        name = typeof(name) == "string" and (name:gsub("^%s+", ""):gsub("%s+$", "")) or ""
+
+        if name == "" then
+            return false, "Config name cannot be empty"
+        end
+        if name:find('[\\/:*?"<>|]') or ReservedNames[string.lower(name)] then
+            return false, "Invalid config name provided"
+        end
+        if isfile(self:GetFilePath(name)) then
+            return false, string.format("A config named %q already exists", name)
+        end
+
+        self:AutoSave()
+
+        local success, err = self:Save(name)
+        if not success then
+            return false, err
+        end
+
+        self.CurrentConfig = name
+        self:WriteActiveState()
+
+        self._ListKey = nil
+        self:RefreshDropdown()
+
+        return true
     end
 
     function SaveManager:BuildConfigSection(tab)
@@ -881,277 +901,79 @@ do
 
         local section = tab:AddRightSection("Configuration", "folder-cog")
 
-        local ConfigList, AutoloadConfigLabel
-        local function RefreshList()
-            if not ConfigList then return end
-            ConfigList:SetValues(self:RefreshConfigList())
-            ConfigList:SetValue(nil)
-        end
-
-        local function RefreshAutoloadConfigLabel()
-            local name = self:GetAutoloadConfig()
-
-            if AutoloadConfigLabel then
-                AutoloadConfigLabel:SetText(string.format("Current autoload config: %s", name))
-            end
-            RefreshList()
-        end
-
-        local function WithAutoloadSuffix(Value)
-            if Value == SaveManager.AutoloadConfig then
-                return string.format("%s (autoload)", Value)
-            end
-
-            return Value
-        end
-
-        section:AddDivider({ Text = "Active Config" })
-
-        section:AddDropdown("SaveManager_ConfigList", {
-            Text = "Config list",
-            Values = self:RefreshConfigList(),
-            Default = self.CurrentConfig,
-            AllowNull = true,
-            FormatDisplayValue = WithAutoloadSuffix,
-            FormatListValue = WithAutoloadSuffix,
+        section:AddDropdown("SaveManager_Scope", {
+            Text = "Config type",
+            Values = { ScopeGlobal, ScopeUser },
+            Default = self.Scope,
+            Tooltip = "Global configs are shared by every account. Per-User configs belong to the account you are playing on.",
         })
 
-        ConfigList = self.Library.Options.SaveManager_ConfigList
+        section:AddDropdown("SaveManager_ConfigList", {
+            Text = "Config file",
+            Values = self:RefreshConfigList(),
+            Default = self.CurrentConfig,
+        })
 
-        if self.CurrentConfig then
-            ConfigList:SetSelectedValue(self.CurrentConfig)
-        end
-
-        section:AddButton({ Text = "Load config", Func = function()
-            local name = ConfigList.Value
-            if not name or name == "" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Please select a config first.", Time = 3 })
-                return
-            end
-
-            ShowDialog(
-                function() return true end,
-                "SaveManager_LoadConfig",
-                "Load config",
-                string.format("Are you sure you want to load %q? Your current settings will be overwritten.", name),
-                "Load",
-                function()
-                    local success, err = self:Load(name)
-                    if not success then
-                        self.Library:Notify({ Title = "SaveManager", Description = "Failed to load config: " .. tostring(err), Time = 4 })
-                        return
-                    end
-
-                    self.Library:Notify({ Title = "SaveManager", Description = string.format("Loaded config %q.", name), Time = 3 })
-                end
-            )
-        end })
-
-        section:AddButton({ Text = "Overwrite config", Func = function()
-            local name = ConfigList.Value
-            if not name or name == "" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Please select a config first.", Time = 3 })
-                return
-            end
-
-            ShowDialog(
-                function() return true end,
-                "SaveManager_OverwriteConfig",
-                "Overwrite config",
-                string.format("Are you sure you want to overwrite %q with your current settings? This cannot be undone.", name),
-                "Overwrite",
-                function()
-                    local success, err = self:Save(name)
-                    if not success then
-                        self.Library:Notify({ Title = "SaveManager", Description = "Failed to overwrite config: " .. tostring(err), Time = 4 })
-                        return
-                    end
-
-                    self.Library:Notify({ Title = "SaveManager", Description = string.format("Overwrote config %q.", name), Time = 3 })
-                end
-            )
-        end })
-
-        section:AddButton({ Text = "Delete config", Risky = true, Func = function()
-            local name = ConfigList.Value
-            if not name or name == "" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Please select a config first.", Time = 3 })
-                return
-            end
-
-            ShowDialog(
-                function() return true end,
-                "SaveManager_DeleteConfig",
-                "Delete config",
-                string.format("Are you sure you want to delete %q? This cannot be undone.", name),
-                "Delete",
-                function()
-                    local success, err = self:Delete(name)
-                    if not success then
-                        self.Library:Notify({ Title = "SaveManager", Description = "Failed to delete config: " .. tostring(err), Time = 4 })
-                        return
-                    end
-
-                    if self.CurrentConfig == name then
-                        self.CurrentConfig = nil
-                        self:ResetToDefaults()
-
-                        local defaultName = GetDefaultConfigName()
-                        self.CurrentConfig = defaultName
-                        self:Save(defaultName)
-                    end
-
-                    self.Library:Notify({ Title = "SaveManager", Description = string.format("Deleted config %q.", name), Time = 3 })
-                    RefreshAutoloadConfigLabel()
-                end
-            )
-        end })
-
-        section:AddButton({ Text = "Refresh list", Func = function()
-            RefreshList()
-        end })
-
-        section:AddDivider({ Text = "Create New" })
-
-        section:AddInput("SaveManager_ConfigName", { Text = "New config name", Placeholder = "Enter name..." })
+        section:AddInput("SaveManager_ConfigName", {
+            Text = "Config name",
+            Placeholder = "New config name...",
+        })
 
         section:AddButton({ Text = "Create config", Func = function()
-            local name = self.Library.Options.SaveManager_ConfigName.Value
-
-            if not name or name:gsub(" ", "") == "" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Invalid config name (empty).", Time = 3 })
-                return
-            end
-
-            if string.lower(name) == "autoload" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Invalid config name provided.", Time = 3 })
-                return
-            end
-
-            ShowDialog(
-                function()
-                    local list = self:RefreshConfigList()
-                    return table.find(list, name) ~= nil
-                end,
-                "SaveManager_CreateConfig",
-                "Config already exists",
-                string.format("A config named %q already exists. Overwriting will replace it with your current settings.", name),
-                "Overwrite",
-                function()
-                    self:ResetToDefaults()
-
-                    self.CurrentConfig = name
-
-                    local success, err = self:Save(name)
-                    if not success then
-                        self.Library:Notify({ Title = "SaveManager", Description = "Failed to create config: " .. tostring(err), Time = 4 })
-                        return
-                    end
-
-                    ConfigList:SetValues(self:RefreshConfigList())
-                    ConfigList.Value = name
-                    ConfigList:Display()
-
-                    self.Library:Notify({ Title = "SaveManager", Description = string.format("Created and switched to %q.", name), Time = 3 })
-                end
-            )
-        end })
-
-        section:AddDivider({ Text = "Autoload" })
-
-        section:AddButton({ Text = "Set as autoload", Func = function()
-            local name = ConfigList.Value
-            if not name or name == "" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Please select a config first.", Time = 3 })
-                return
-            end
-
-            local success, err = self:SaveAutoloadConfig(name)
-            if not success then
-                self.Library:Notify({ Title = "SaveManager", Description = "Failed to set autoload config: " .. tostring(err), Time = 4 })
-                return
-            end
-
-            self.Library:Notify({ Title = "SaveManager", Description = string.format("Set autoload config to %q.", name), Time = 3 })
-            RefreshAutoloadConfigLabel()
-        end })
-
-        section:AddButton({ Text = "Reset autoload", Func = function()
-            ShowDialog(
-                function() return true end,
-                "SaveManager_ResetAutoload",
-                "Reset autoload config",
-                "Are you sure you want to clear the autoload config? No config will be loaded automatically on next launch.",
-                "Reset",
-                function()
-                    local success, err = self:DeleteAutoloadConfig()
-                    if not success then
-                        self.Library:Notify({ Title = "SaveManager", Description = "Failed to reset autoload config: " .. tostring(err), Time = 4 })
-                        return
-                    end
-
-                    self.Library:Notify({ Title = "SaveManager", Description = "Reset autoload config.", Time = 3 })
-                    RefreshAutoloadConfigLabel()
-                end
-            )
-        end })
-
-        AutoloadConfigLabel = section:AddLabel("Current autoload config: ...")
-
-        section:AddDivider({ Text = "Import & Export" })
-
-        section:AddInput("SaveManager_JSON", { Text = "Config JSON", Placeholder = "Paste config JSON..." })
-
-        section:AddButton({ Text = "Import config", Func = function()
-            local content = self.Library.Options.SaveManager_JSON.Value
-            if not content or content:gsub(" ", "") == "" then
-                self.Library:Notify({ Title = "SaveManager", Description = "Configuration JSON cannot be empty.", Time = 3 })
-                return
-            end
-
-            ShowDialog(
-                function() return true end,
-                "SaveManager_ImportConfig",
-                "Import config",
-                "Are you sure you want to import this configuration? Your current settings will be overwritten.",
-                "Import",
-                function()
-                    local success, err = self:LoadJSON(content)
-                    if not success then
-                        self.Library:Notify({ Title = "SaveManager", Description = "Failed to import config: " .. tostring(err), Time = 4 })
-                        return
-                    end
-
-                    self.Library:Notify({ Title = "SaveManager", Description = "Imported config.", Time = 3 })
-                end
-            )
-        end })
-
-        section:AddButton({ Text = "Export current config", Func = function()
-            local encoded, success, err = self:SaveJSON()
+            local NameInput = self.Library.Options.SaveManager_ConfigName
+            local success, err = self:CreateConfig(NameInput.Value)
             if not success then
                 self.Library:Notify({ Title = "SaveManager", Description = tostring(err), Time = 4 })
                 return
             end
 
-            self.Library.Options.SaveManager_JSON:SetValue(encoded)
-            if setclipboard then
-                setclipboard(encoded)
-                self.Library:Notify({ Title = "SaveManager", Description = "Copied config to your clipboard.", Time = 3 })
-            end
+            self.Library:Notify({ Title = "SaveManager", Description = string.format("Created config %q.", self.CurrentConfig), Time = 3 })
+            NameInput:SetValue("")
         end })
 
-        self:SetIgnoreIndexes({ "SaveManager_ConfigList", "SaveManager_ConfigName", "SaveManager_JSON" })
+        section:AddLabel({ Text = "Changes are saved to the selected config automatically.", DoesWrap = true })
 
+        self:SetIgnoreIndexes({ "SaveManager_Scope", "SaveManager_ConfigList", "SaveManager_ConfigName" })
+
+        self.Library.Options.SaveManager_Scope:OnChanged(function(Value)
+            if self._SyncingUI or Value == self.Scope then return end
+
+            local success, err = self:SetScope(Value)
+            if not success then
+                self.Library:Notify({ Title = "SaveManager", Description = tostring(err), Time = 4 })
+                return
+            end
+
+            self.Library:Notify({
+                Title = "SaveManager",
+                Description = string.format("Using %s config %q.", Value, tostring(self.CurrentConfig)),
+                Time = 3,
+            })
+        end)
+
+        self.Library.Options.SaveManager_ConfigList:OnChanged(function(Value)
+            if self._SyncingUI or not Value or Value == self.CurrentConfig then return end
+
+            self:SelectConfig(Value)
+        end)
+
+        --// Nothing may be saved before the config is loaded: it would overwrite it with defaults. \\--
+        self._Loading = true
         self:StartAutoSaveWatcher()
 
-        RefreshAutoloadConfigLabel()
-
         task.defer(function()
+            --// The library builds big interfaces over several frames; wait until every element exists. \\--
+            while self.Library.IsBuilding and self.Library:IsBuilding() do
+                task.wait()
+            end
+
+            if not self.CurrentConfig then
+                self._Loading = false
+            end
             if self.CurrentConfig then
+                self._StartupLoad = true
                 self:Load(self.CurrentConfig)
-            else
-                self:LoadAutoloadConfig()
+                self._StartupLoad = false
             end
 
             self:RevealAfterLoad()

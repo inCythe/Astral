@@ -151,14 +151,15 @@ The root `Library` table contains global state and utility methods.
 | `Library.ShowToggleFrameInKeybinds` | boolean | `true` | Show the toggle checkbox in the keybind list |
 | `Library.HighlightSearchResults` | boolean | `true` | Tint the matching substring of search results with the accent colour |
 | `Library.WaitForIconsOnLoad` | boolean | `true` | Wait for icons to load before creating windows/loading screens |
-| `Library.Animations` | table | all `false` | `ToggleWindow` (window fade) and `TabSwitch` (swipe transition) animations; see `Window:SetAnimations` |
+| `Library.Animations` | table | all `true` | `ToggleWindow` (window slides a few pixels), `TabSwitch` (swipe), `Dropdown` and `KeyPicker` (menus slide in), `Controls` (sections, lists and tab groups fold smoothly; sliders and progress bars glide; buttons give way when pressed); see `Window:SetAnimations` |
 | `Library.TabTransitionInfo` | TweenInfo | `0.22s Quad Out` | Timing for the tab-switch swipe |
-| `Library.TabSwipeOffset` | number | `26` | Swipe distance in pixels for tab transitions |
+| `Library.TabSwipeOffset` | number | `12` | Swipe distance in pixels for tab transitions |
 | `Library.TabSwipeFrom` | string | `"bottom"` | Swipe direction (`"left"`/`"right"`/`"top"`/`"bottom"`/`"auto"`) |
 | `Library.IsPicking` | boolean | `false` | Whether any KeyPicker is currently capturing a bind |
 | `Library.Window` | Window? | `nil` | The window created by `CreateWindow` |
 | `Library.KeybindMenu` | table? | `nil` | The keybind menu object (collapse + visibility settings) |
-| `Library.Scheme` | table | -- | The active color scheme |
+| `Library.Scheme` | table | -- | The colors the theme picked |
+| `Library:GetColor(Name)` | function | -- | The color as drawn. `MainColor`, `OutlineColor` and `FontColor` are moved apart when a theme has them too close; also knows `SectionColor` and `NestedColor` |
 | `Library.Toggles` | table | -- | All registered toggles, keyed by their `Idx` |
 | `Library.Options` | table | -- | All registered options (inputs, sliders, dropdowns, etc.) keyed by `Idx` |
 | `Library.Labels` | table | -- | All registered labels |
@@ -171,21 +172,45 @@ The root `Library` table contains global state and utility methods.
 ```lua
 local Window = Library:CreateWindow({
     Title        = "My Script",
-    Footer       = "v1.0.0",
+    Subtitle     = nil,            -- small, light text under the title
+    TitleAlignment = "Left",       -- "Left" | "Center" | "Right": where the title block sits and how the title aligns
+    SubtitleAlignment = nil,       -- same options; nil follows TitleAlignment
+    SubtitleSize = 12,
+    SubtitleTransparency = 0.3,
+    TitleColor   = nil,            -- Color3, nil = theme font color
+    SubtitleColor = nil,
+    Footer       = "v1.0.0",       -- footer text, at the bottom of the sidebar
+    FooterLeft   = nil,            -- text under the page, on the left
+    FooterRight  = nil,            -- text under the page, on the right
+    FooterSize   = 13,
+    PopOutBoxes  = true,           -- pop-out button on every section header
+    TabButtonsStyle = {
+        Gap = 2,                   -- space between sidebar tab buttons
+        Padding = 0,               -- extra space around the tab list
+        CornerRadius = 8,          -- rounds tab buttons
+        Indicator = true,          -- accent bar on the left of the active tab
+        IndicatorWidth = 3,
+        IndicatorHeight = 16,
+    },
+    Transparency = 0.3,            -- 0 (opaque) to 0.85
+    Gradient     = false,          -- true = gradient across the whole window
+    GradientColor = nil,           -- end color; nil = derived from the theme
+    GradientRotation = 45,
     Icon         = nil,
-    IconSize     = UDim2.fromOffset(30, 30),
+    IconSize     = UDim2.fromOffset(24, 24),
     Size         = UDim2.fromOffset(720, 600),
     Position     = UDim2.fromOffset(6, 6),
     Center       = true,
     AutoShow     = true,
+    SmoothLoad   = true,           -- build the interface over several frames
     Resizable    = true,
     AlwaysOnTop  = false,
-    CornerRadius = 6,
-    Font         = Enum.Font.GothamMedium,
-    TitleSize    = 20,
+    CornerRadius = 12,
+    Font         = Enum.Font.BuilderSansMedium,
+    TitleSize    = 17,
     DPIScale     = 5,
     ToggleKeybind = Enum.KeyCode.RightControl,
-    SearchbarSize = UDim2.fromScale(1, 1),
+    SearchbarSize = UDim2.fromScale(1, 1), -- default: 300 px wide, narrower in small windows
     DisableSearch = false,
     HighlightSearchResults = true,
     NotifySide = "Right",
@@ -205,8 +230,8 @@ local Window = Library:CreateWindow({
     BubbleCornerRadius = 25,
     BubblePadding = 12,
     UnlockMouseWhileOpen = true,
-    DiscordLink = nil,
-    DiscordAction = "open",
+    DiscordLink = nil,             -- invite link; shows a floating Discord button at the bottom of the sidebar
+    DiscordAction = "open",        -- "open" = open in the Discord app, "copy" = copy the link
     SingleInstance = true,
     WaitForIconsOnLoad = nil,
     Snapping = false,
@@ -214,13 +239,14 @@ local Window = Library:CreateWindow({
     SnapMargin = 8,
     SnapAvoidCoreGui = true,
     Animations = {
-        ToggleWindow = false,
-        TabSwitch = false,
-        Dropdown = false,
-        KeyPicker = false,
+        ToggleWindow = true,
+        TabSwitch = true,
+        Dropdown = true,
+        KeyPicker = true,
+        Controls = true,
     },
     TabTransitionTime = 0.22,
-    TabSwipeOffset = 26,
+    TabSwipeOffset = 12,
     TabSwipeFrom = "bottom",
 })
 ```
@@ -232,6 +258,8 @@ All fields are optional and fall back to sensible defaults. The window automatic
 > **Using SaveManager?** `SaveManager:SetLibrary(Library)` **must** be called *before* `Library:CreateWindow(...)`. `CreateWindow` decides synchronously, before it returns, whether to auto-show the window -- and it only skips that auto-show if `Library.DeferAutoShowTo` is already set at that exact moment. Calling `SetLibrary` after `CreateWindow` is too late: the window (and bubble, if enabled) may have already flashed default/unloaded values. See [Avoiding the "Flash of Default Values" on Startup](#avoiding-the-flash-of-default-values-on-startup) for the required setup order.
 >
 > `Library.AutoShow` is now set from `WindowInfo.AutoShow` inside `CreateWindow`, so `SaveManager:RevealAfterLoad` (which reads `Library.AutoShow` to decide whether to reveal the window/bubble once the saved config finishes loading) correctly sees whatever value you passed to `CreateWindow`, instead of always falling back to its own default.
+
+> **`SmoothLoad` (default `true`):** every `Add*` call may pause your script for one frame once about 8 ms were spent in the current frame, so a big interface does not freeze the game. Only the thread that called `CreateWindow` pauses. Threads you start yourself keep running meanwhile, so they should not expect elements that are created further down the script. Set `SmoothLoad = false` to build everything in one go.
 
 The window has **Minimize** (`-`) and **Close** (`x`) buttons in the top-right. Minimize hides the window. Close hides and then calls `Library:Unload()`.
 
@@ -276,7 +304,21 @@ Methods on the `Window` object returned from `Library:CreateWindow`.
 ```lua
 Window:ChangeTitle(title: string)
 Window:SetTitleSize(size: number)
-Window:SetFooter(footer: string)
+Window:SetTitleColor(Color: Color3?)
+Window:SetSubtitle(subtitle: string?)
+Window:SetSubtitleSize(size: number)
+Window:SetSubtitleTransparency(Transparency: number)
+Window:SetSubtitleColor(Color: Color3?)
+Window:SetTitleAlignment(Alignment: "Left" | "Center" | "Right")
+Window:SetSubtitleAlignment(Alignment: "Left" | "Center" | "Right" | nil)
+Window:RefreshTitleSize()
+Window:SetFooter(footer: string)                -- main footer text
+Window:SetFooterLeft(text: string)
+Window:SetFooterRight(text: string)
+Window:AddFooterItem(Side: "Left" | "Middle" | "Right", Info: string | FooterItemInfo): FooterItem
+Window:ClearFooter(Side: string?)
+Window:SetTransparency(Value: number)           -- 0 to 0.85
+Window:SetGradient(Enabled: boolean)
 Window:SetCornerRadius(Radius: number)
 Window:SetAlwaysOnTop(Enabled: boolean)
 Window:SetSnapping(Enabled: boolean, Distance: number?, Margin: number?, AvoidCoreGui: boolean?)
@@ -293,7 +335,7 @@ Window:HideTabInfo()
 Window:SetBackgroundImage(Image: string)
 ```
 
-`MinContainerWidth` (default `256`) is the minimum width the content area keeps when the sidebar is resized or the window is shrunk to a small viewport. `SetBackgroundImage` accepts custom icons and `http(s)` URLs (downloaded and cached), and works even when no image was set at creation. `SetSnapping` magnets the window to screen edges/center while dragging (with accent guide lines); `SetAnimations` toggles the window fade and tab-switch swipe at runtime.
+`MinContainerWidth` (default `256`) is the minimum width the content area keeps when the sidebar is resized or the window is shrunk to a small viewport. `SetBackgroundImage` accepts custom icons and `http(s)` URLs (downloaded and cached), and works even when no image was set at creation. `SetSnapping` magnets the window to screen edges/center while dragging (with accent guide lines); `SetAnimations` toggles the window, tab, dropdown and key picker animations at runtime.
 
 #### Toggle Bubble
 
@@ -387,6 +429,234 @@ Type
 `Icon?`string
 
 `Open?`boolean
+
+---
+
+#### Icons and Subtext
+
+Most elements and sections can show an icon (a Lucide name, an asset id, or a picture) and a smaller, thinner line of subtext under the title.
+
+```lua
+Section:AddToggle("Lanes", {
+    Text = "Advanced Lanes",
+    Subtext = "% of the path, per lane",
+    Icon = "git-branch",
+    IconStyle = "Tile",      -- "Inline" (default, small icon) or "Tile" (accent icon tile)
+    IconColor = nil,         -- tint for named icons; pictures keep their own colors
+    IconBackground = nil,    -- Tile only: nil = accent gradient, false = bare icon, "Main", or a Color3
+})
+```
+
+| Element | Icon | Subtext | IconStyle "Tile" |
+| --- | --- | --- | --- |
+| Toggle, Checkbox, Label | yes | yes | yes |
+| Input, Slider, Dropdown (inline), Stepper | yes | yes | inline only |
+| Table, PriorityList | | yes (title area) | |
+| Section | yes (`Icon` or `IconName`) | yes | yes |
+
+Subtext is thin, sits tight under the title and wraps onto more lines when it is long. Setters: `Toggle:SetSubtext`, `Toggle:SetIcon`, `Label:SetSubtext`, `Label:SetIcon`, and `:SetSubtext` on Input, Slider, Dropdown, Stepper, Table and PriorityList.
+
+```lua
+Tab:AddSection({
+    Name = "Carrot (Ultra)",
+    Subtext = "Amount 1 / Max",
+    Icon = "rbxassetid://0",  -- a picture
+    IconStyle = "Tile",
+})
+```
+
+---
+
+#### Rows (combining controls on one line)
+
+`Section:AddRow()` returns a row that accepts `AddDropdown`, `AddIconButton`, `AddButton`, `AddInput`, `AddLabel`, `AddStepper`, `AddToggle`, `AddCheckbox` and `AddSlider`. Each item takes `Width` and `Weight`:
+
+- `Width = "Fill"` (default; items share the free space, `Weight` makes one take more)
+- `Width = "Auto"` (the item's natural width: text width for buttons, labels and toggles, the square for icon buttons)
+- `Width = 120` (pixels)
+
+The row measures itself and splits the width in code, and re-splits when it is resized.
+
+```lua
+local Row = Section:AddRow({ Gap = 6, Height = 21 })
+Row:AddDropdown("Preset", { Values = { "Preset 1", "Preset 2" }, Default = 1 })   -- no Text: just the box, fills the row
+Row:AddIconButton({ Icon = "pencil", Tooltip = "Rename", Func = function() end })
+Row:AddIconButton({ Icon = "trash-2", Tooltip = "Delete", Func = function() end })
+Row:AddIconButton({ Icon = "plus", Tooltip = "New", Func = function() end })
+```
+
+`Row:SetItemWidth(Element, Width, Weight)` changes an item later, and `Row:SetVisible(bool)` hides the row.
+
+**IconButton** (also usable on its own): `Section:AddIconButton(Idx?, Info)`
+
+```lua
+Section:AddIconButton({
+    Icon = "plus", Text = "",   -- Text makes it a wide button with the label next to the icon
+    Size = 30, IconSize = 16,
+    Tooltip = nil, DisabledTooltip = nil,
+    Risky = false, Disabled = false, Visible = true,
+    Func = function() end,
+})
+-- IconButton:SetIcon / SetText / SetDisabled / SetVisible / SetTooltip
+```
+
+---
+
+#### Stepper (+ / - buttons)
+
+```lua
+local Stepper = Section:AddStepper("Amount", {
+    Text = "Amount", Subtext = nil, Icon = "layers",
+    Default = 1, Min = 1, Max = 10, Increment = 1, Rounding = 0,
+    Prefix = "", Suffix = "",
+    ValueTexts = { [10] = "Max" },          -- text shown for specific values
+    Format = nil,                           -- function(Value) -> string
+    ValueWidth = 44,
+    Holdable = true,                        -- hold a button to keep stepping (speeds up)
+    Callback = function(Value) end,
+})
+-- Stepper.Value / Stepper.Default
+-- Stepper:SetValue(n)  :Increase(amount?)  :Decrease(amount?)  :Reset()
+-- Stepper:SetMin(n)  :SetMax(n)  :SetIncrement(n)  :SetValueTexts(t)  :SetText  :SetSubtext
+-- Stepper:SetDisabled(bool)  :SetVisible(bool)  :OnChanged(fn)  :RunChanged()
+```
+
+The buttons dim at the limits.
+
+---
+
+#### Table
+
+Read-only data display with an optional header, zebra rows, selection and sorting. Column widths are measured: a number is pixels, `"Auto"` fits the content, and `"Fill"` columns share what is left by `Weight`. A column's `Align` overrides the table's `Align`.
+
+```lua
+local Stats = Section:AddTable("Stats", {
+    Text = "Session stats", Subtext = nil,
+    Columns = { "Name", { Name = "Value", Align = "Right", Width = 70 }, { Name = "Tag", Width = "Auto" } },
+    -- column: string, or { Name, Key, Width = "Fill" | "Auto" | pixels, Weight, Align = "Left" | "Center" | "Right" }
+    Rows = { { "Kills", 12, "pvp" }, { "Deaths", 3, { Text = "bad", Color = Color3.new(1, 0.3, 0.3), Icon = "x" } } },
+    -- rows are arrays by column order, or tables keyed by a column's Key; a cell can be { Text, Color, Icon }
+    Header = true, Striped = true, RowHeight = 22,
+    Align = "Left",         -- default alignment for every column: "Left" | "Center" | "Right"
+    HeaderAlign = nil,      -- header alignment (nil follows each column)
+    MaxHeight = 120,        -- taller tables scroll
+    Selectable = true, EmptyText = "No data",
+    Callback = function(Index, Row) end,
+})
+-- Stats:SetRows(rows)  :AddRow(row, position?)  :RemoveRow(i)  :Clear()  :GetRows()
+-- Stats:SetColumns(cols)  :SetAlign("Center", headerAlign?)  :UpdateCell(row, column, value)
+-- Stats:SetSelected(i or nil)  :GetSelected()  :Sort(column, descending?)
+-- Stats:SetMaxHeight(n)  :SetText  :SetSubtext  :SetVisible  :OnChanged(fn)
+```
+
+---
+
+#### Priority List
+
+Ordered rows with an index badge, an optional status text, and up / down buttons. The order is a list of ids.
+
+```lua
+local Order = Section:AddPriorityList("RunOrder", {
+    Text = "Run order",
+    Items = {
+        { Id = "daily", Name = "Daily Challenge", Value = "Off", Icon = nil, Disabled = false },
+        "Challenge",   -- a plain string works too (id = name)
+    },
+    ShowIndex = true, ShowValue = true, RowHeight = 34,
+    Callback = function(Order, MovedId, From, To) end,
+})
+-- Order:GetOrder()  :Move(idOrIndex, toIndex)  :MoveUp(idOrIndex)  :MoveDown(idOrIndex)
+-- Order:SetOrder({ "raid", "daily" })  :SetItems(items)  :SetValue(id, "On")
+-- Order:SetItemDisabled(id, bool)  :SetDisabled(bool)  :OnChanged(fn)  :RunChanged()
+```
+
+---
+
+#### Dropdown layout and search
+
+By default the label and the selection box share one line (box on the right). New options:
+
+```lua
+Section:AddDropdown("Mode", {
+    Text = "Difficulty",
+    Values = { "Easy", "Normal", "Hard" },
+    Layout = "Inline",     -- "Inline" (default) or "Stacked" (label above the box, the old look)
+    BoxSide = "Right",     -- Inline only: "Right" (default) or "Left" (box on the left of the label)
+    BoxWidth = 0.5,        -- Inline only: 0-1 = share of the row, above 1 = pixels
+    Subtext = nil, Icon = nil,
+})
+```
+
+For multi-select and searchable dropdowns, opening the list shows a top row inside the list: the search field on the left (when `Searchable`) and `All | Clear` on the right (when `Multi`). Opening a dropdown never focuses the search; click the field to type. A dropdown with no `Text` is just the box, which is what you want inside a Row.
+
+The selection box is bottom-aligned in its row, so with subtext the opened list still starts directly under the box. While the list is open the box, the search/All-Clear row and the list join into one shape: bottom corners of the box and search row are square, the list's top corners are square, and the search row's top corner on the side away from the box is square too (both top corners when the box fills the row). All dropdown parts use the same corner radius as the other controls.
+
+---
+
+#### Tab groups (tabbed boxes)
+
+`Tab:AddSectionGroup` draws a segmented tab bar: a rounded track with the active tab as an accent pill, inside a card with the normal outline. Pass `AccentBorder = true` for an accent gradient border instead. `AddTab` and `SetMaxHeight` are unchanged.
+
+---
+
+#### Pop-out, Max Height and Settings
+
+**Pop-out sections.** Every section header has a small arrow button that pops the section out into a floating, draggable panel (the same panel as `Library:AddDraggableMenu`). The original spot shows a placeholder; closing the panel (or clicking the placeholder) docks it back. Turn the button off with `PopOutBoxes = false` in `CreateWindow`, or `PopOut = false` on a single section.
+
+```lua
+local Section = Tab:AddLeftSection({
+    Name = "Combat",
+    PopOut = true,             -- default: follows CreateWindow's PopOutBoxes
+    PopOutWidth = 300,         -- optional
+    MaxPopOutHeight = 420,     -- optional, taller content scrolls
+    MaxHeight = nil,           -- optional, see below
+})
+
+Section:SetPoppedOut(true)
+Section:TogglePoppedOut()
+Section:IsPoppedOut()
+Section:SetPopOutWidth(320)
+Section:SetMaxPopOutHeight(500)
+```
+
+Popped-out panels hide and show together with the main window.
+
+**Max height.** `Section:SetMaxHeight(n)` limits how tall the section body gets; taller content scrolls inside it. Pass `nil` to remove the limit. Tabbed section groups have the same: `SectionGroup:SetMaxHeight(n)` (or `MaxHeight` in the group's info table).
+
+**Settings (gear) menus.** `AddSettings` adds a gear button to an element. Clicking it expands a panel holding any normal elements. It works on Label, Toggle, Button (and sub-buttons), Input and Dropdown.
+
+```lua
+local Toggle = Section:AddToggle("Aimbot", { Text = "Aimbot" })
+local Settings = Toggle:AddSettings({ Width = nil })   -- Width: optional fixed width, nil = full width
+
+Settings:AddSlider("AimbotFov", { Text = "FOV", Default = 90, Min = 1, Max = 360, Rounding = 0 })
+Settings:AddToggle("AimbotVisible", { Text = "Visible only" })
+
+Settings:Open() / Settings:Close() / Settings:Toggle() / Settings:IsOpen()
+Settings:SetWidth(240)
+Settings:Destroy()
+```
+
+---
+
+#### Custom Tab
+
+```lua
+local Tab = Window:AddCustomTab({ Name = "Custom", Icon = "layout-dashboard", Description = "Your own GUI" })
+-- also available on tab sections: TabSection:AddCustomTab(...)
+
+-- Tab.Container is an empty, full-size Frame: parent your own GuiObjects to it.
+local MyFrame = Instance.new("Frame")
+MyFrame.Size = UDim2.fromScale(1, 1)
+MyFrame.ZIndex = Tab.Container.ZIndex   -- required: lower values are hidden behind the window
+MyFrame.BackgroundColor3 = Library:GetColor("MainColor") -- as drawn; Library.Scheme holds the picked color
+MyFrame.Parent = Tab.Container
+Library:AddToRegistry(MyFrame, { BackgroundColor3 = "MainColor" })   -- follow theme and transparency
+```
+
+`Example.lua` contains a complete custom tab: a dashboard with your 3D avatar, live values with small graphs, and a radar linked to a player list.
+
+A custom tab looks and behaves like any other sidebar tab (icon, tooltip, order, search), but it has no sections.
 
 ---
 
@@ -1520,6 +1790,14 @@ Type
 ```lua
 Viewport:SetObject(Object: Instance, Clone: boolean?)
 Viewport:SetCamera(Camera: Camera)
+Viewport:SetCameraCFrame(NewCFrame: CFrame)
+Viewport:GetCameraCFrame(): CFrame
+Viewport:Rotate(Yaw: number, Pitch: number?)    -- degrees, orbits the object
+Viewport:Zoom(Amount: number)
+Viewport:LookAt(Target: Vector3?)               -- defaults to the object's pivot
+Viewport:SetDistance(Distance: number)
+Viewport:GetDistance(): number
+Viewport:SetFieldOfView(FieldOfView: number)    -- clamped to 1-120
 Viewport:SetInteractive(Interactive: boolean)
 Viewport:SetHeight(Height: number)
 Viewport:SetVisible(Visible: boolean)
@@ -1610,6 +1888,8 @@ local Notif = Library:Notify({
     Volume      = 3,
     Steps       = nil,
     Persist     = false,
+    Closable    = false,                        -- shows an X button
+    Callback    = function(Reason) end,         -- "user" | "timer" | "script"
 })
 
 -- Shorthand (description + optional time + sound + volume):
@@ -1958,6 +2238,18 @@ Floating panels that exist outside the main window. Useful for persistent mini-d
 ##### Draggable Label
 
 ```lua
+-- Watermark: a draggable label overlay, hidden until shown
+Library:SetWatermark("Astral | 60 fps")
+Library:SetWatermarkVisibility(true)
+
+-- Re-anchors the notification stack to the current NotifySide and re-measures every notification
+Library:UpdateNotificationPositions()
+
+-- Icons: a Lucide name, asset id / rbxassetid string, registered custom asset name, or an icon table
+local Image = Library:CreateIcon("settings", { Size = UDim2.fromOffset(16, 16), Parent = SomeFrame })
+local Button = Library:CreateIcon("x", { ImageColor3 = Color3.new(1, 1, 1) }, true)   -- true = ImageButton
+Library:ApplyIcon(ExistingImageLabel, "rbxassetid://123456")
+
 local LabelOverlay = Library:AddDraggableLabel("My Label")
 local IconOverlay = Library:AddDraggableLabel("Pinned", "pin", "left")
 
@@ -2409,7 +2701,7 @@ Library.ImageManager.DownloadAsset("astral_logo")
 | 1 | Asset Name | string | nil |
 | 2 | Force Redownload | boolean? | nil |
 
-> **Icon Loading:** the library automatically loads Lucide icons from the remote source on startup and caches them locally in `Astral/cache/LucideIcons.lua`. By default, `Library:CreateWindow()` and `Library:CreateLoading()` will wait up to 10 seconds for icons to load before proceeding. Disable this via `Library.WaitForIconsOnLoad = false`, or manually wait with `Library:WaitForIcons()`.
+> **Icon Loading:** the Lucide icon list is built into `Astral.lua`, so icon names resolve at once with no download or wait. `Library.WaitForIconsOnLoad` and `Library:WaitForIcons()` still exist for compatibility and return immediately. The library's own images (cursor, logo and so on) download in the background and fall back to Roblox assets until they arrive.
 
 ---
 
@@ -2702,7 +2994,7 @@ SaveManager:IgnoreThemeSettings()
 | `SaveManager.Library` | Library | `nil` | Reference to the Astral library |
 | `SaveManager.Ignore` | table | `{}` | Indexes to ignore during save/load |
 | `SaveManager.CurrentConfig` | string? | `nil` | Name of the config currently loaded/active |
-| `SaveManager.AutoloadConfig` | string? | `nil` | Config auto-loaded on startup |
+| `SaveManager.Scope` | `"Global"` \| `"Per-User"` | `"Global"` | Where configs are stored (see below) |
 | `SaveManager.LoadingOrder` | table | `{}` | Element-type load order (used when `UseLoadingOrder` is on) |
 | `SaveManager.UseLoadingOrder` | boolean | `false` | Sort loads by `LoadingOrder` |
 
@@ -2723,17 +3015,17 @@ SaveManager:EnsureStartupConfig(): (name: string)
 SaveManager:StartAutoSaveWatcher()
 SaveManager:SaveJSON(): (encoded: string?, success: boolean, error: string?)
 SaveManager:LoadJSON(content: string): (success: boolean, error: string?)
-SaveManager:GetAutoloadConfig(): (name: string, success: boolean, error: string?)
-SaveManager:SaveAutoloadConfig(name: string): (success: boolean, error: string?)
-SaveManager:LoadAutoloadConfig()
-SaveManager:DeleteAutoloadConfig(): (success: boolean, error: string?)
+SaveManager:CreateConfig(name: string): (success: boolean, error: string?)  -- new config from the current settings, then selects it
+SaveManager:SelectConfig(name: string, silent: boolean?): boolean             -- saves the current config, loads another
+SaveManager:SetScope(scope: "Global" | "Per-User"): (success: boolean, error: string?)
+SaveManager:GetConfigFolder(scope: string?): string
 ```
 
 | Arg Idx | Argument Description | Type | Default |
 | --- | --- | --- | --- |
 | 1 | Config name | string | nil |
 
-`SetLoadingOrder(true, { "Toggle", "Dropdown", "Slider" })` loads element types in the given order (everything else last). Loading fires each element's callbacks even when the saved value equals the current one. Keybind-menu state (visibility, position, collapsed, hidden entries) and collapsed-section states persist inside the config automatically. The name `"autoload"` is reserved.
+`SetLoadingOrder(true, { "Toggle", "Dropdown", "Slider" })` loads element types in the given order (everything else last). Loading fires each element's callbacks even when the saved value equals the current one. Keybind-menu state (visibility, position, collapsed, hidden entries) and collapsed-section states persist inside the config automatically. The names `"autoload"` and `"active"` are reserved.
 
 | Arg Idx | Argument Description | Type | Default |
 | --- | --- | --- | --- |
@@ -2747,15 +3039,13 @@ SaveManager:DeleteAutoloadConfig(): (success: boolean, error: string?)
 SaveManager:BuildConfigSection(tab: Tab)
 ```
 
-This creates a full UI section with:
+This creates a small "Configuration" section:
 
-- A dropdown listing every saved config (autoload config marked with an `(autoload)` suffix), auto-selecting the currently active one
-- Load / Overwrite / Delete buttons, each behind a confirmation dialog for destructive actions
-- An input + button to create a new config (starts from default values, not whatever's currently loaded; overwriting an existing name asks first)
-- Autoload controls: set any config to load automatically, reset it, with a live "current autoload" label
-- Config JSON import/export (paste JSON to import, export copies to input + clipboard)
-- An always-on autosave watcher -- any change to a registered Toggle/Option is detected within ~0.5s and written to the active config automatically
-- Automatic config list refreshing, so the dropdown stays current without a manual refresh button
+- **Config type**: `Global` (shared by every account, stored in `<Folder>/settings`) or `Per-User` (stored in `<Folder>/settings/users/<UserId>`)
+- **Config file**: pick the config to use; selecting one loads it right away. The list refreshes itself, so there is no refresh button
+- **Config name + Create config**: saves the current settings as a new config and switches to it
+
+There are no save, load, overwrite or autoload options: changes are saved to the selected config automatically (detected within ~0.5s) and it is loaded again on the next launch. If a scope has no config yet, one is created for you (`<PlayerName>_Settings` for Global, `Default` for Per-User). The last scope and config you picked are remembered, and an older `autoload.txt` is still honored the first time.
 
 `EnsureStartupConfig` runs as part of `BuildConfigSection`, so the player's own config (or a fresh default one) is loaded as soon as the config section itself is built.
 
@@ -2889,6 +3179,35 @@ ThemeManager includes 18 pre-configured themes:
 | **Cyberpunk** | Cyberpunk neon |
 | **Oceanic Next** | Oceanic blue |
 | **Material** | Material design |
+
+---
+
+#### Gradients and Transparency
+
+Every built-in theme has a `GradientColor`. The gradient is off by default. Turned on, the window gets a soft glow in the gradient color in its top left corner. Themes (custom or imported) that don't define one get a gradient color derived from their accent color.
+
+#### Text fitting
+
+One-line labels shrink to fit their space (down to 80% of their size, never below 11) and are cut off only after that. `Library:FitText(Label)` does the same for your own `TextLabel`.
+
+#### Theme controls
+
+The theme section gets a **Gradient color** picker, a **Gradients** toggle (off = flat background) and a **Window transparency** slider (0-85%). The same controls exist in code:
+
+```lua
+Library:SetGradientsEnabled(true)
+Library:SetWindowTransparency(0.2)       -- 0 = opaque, max 0.85
+Library.OverlayTransparencyScale = 0.25  -- overlays get this share of it; set it before CreateWindow
+Library:SetGradientColor(Color3.fromHex("1b2540"))   -- nil = derived from the theme
+Library:SetGradientRotation(45)          -- degrees
+
+Window:SetTransparency(0.2)
+Window:SetGradient(true)
+```
+
+The default transparency is 30%. It covers the window, tab pages, sections, every control and every overlay (draggable menus and labels, notifications, context menus, popped-out sections). Overlays, dialogs and the search get only a quarter of it (7.5% by default), so text on them stays readable. Higher values look lighter over a bright game. The gradient is drawn on the window; the sidebar and sections let it shine through.
+
+Custom themes save their gradient color. The Gradients toggle and transparency slider are saved in your SaveManager config.
 
 ---
 
@@ -3183,4 +3502,4 @@ If you run into a bug or inconsistency, please open an issue on the repository w
 
 ### Suggesting Features
 
-Feature requests are welcome. Please check the existing documentation first to confirm the behavior isn't already supported under a different method name.
+Feature requests are welcome. Please check the existing documentation first to confirm the behavior isn't already supported under a different method name.

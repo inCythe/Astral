@@ -4,6 +4,9 @@ end)
 local clonefunction = (clonefunction or copyfunction or function(func)
     return func
 end)
+local getgenv = getgenv or function()
+    return shared
+end
 
 local HttpService: HttpService = cloneref(game:GetService("HttpService"))
 local isfolder, isfile, listfiles = isfolder, isfile, listfiles
@@ -86,6 +89,11 @@ do
         return (Lighter + ContrastRatioOffset) / (Darker + ContrastRatioOffset)
     end
 
+    --// Gradient end color used when a theme doesn't define its own: the background pushed toward the accent.
+    local function DeriveGradient(BackgroundColor: Color3, AccentColor: Color3): Color3
+        return BackgroundColor:Lerp(AccentColor, 0.22)
+    end
+
     local function IsValidThemeData(Data: any): boolean
         if typeof(Data) ~= "table" then
             return false
@@ -103,75 +111,75 @@ do
     ThemeManager.BuiltInThemes = {
         ["Default"] = {
             1,
-            { FontColor = "ffffff", MainColor = "151519", AccentColor = "4287f5", BackgroundColor = "0d0d10", OutlineColor = "24242a" },
+            { FontColor = "eef1f8", MainColor = "262c3a", AccentColor = "5a9dff", BackgroundColor = "11141c", OutlineColor = "3a4356", GradientColor = "1d2a40" },
         },
         ["BBot"] = {
             2,
-            { FontColor = "ffffff", MainColor = "1e1e1e", AccentColor = "7e48a3", BackgroundColor = "232323", OutlineColor = "141414" },
+            { FontColor = "ffffff", MainColor = "1e1e1e", AccentColor = "a274c1", BackgroundColor = "232323", OutlineColor = "141414", GradientColor = "37303c" },
         },
         ["Fatality"] = {
             3,
-            { FontColor = "ffffff", MainColor = "1e1842", AccentColor = "c50754", BackgroundColor = "191335", OutlineColor = "3c355d" },
+            { FontColor = "ffffff", MainColor = "1e1842", AccentColor = "f60969", BackgroundColor = "191335", OutlineColor = "3c355d", GradientColor = "3c113d" },
         },
         ["Jester"] = {
             4,
-            { FontColor = "ffffff", MainColor = "242424", AccentColor = "db4467", BackgroundColor = "1c1c1c", OutlineColor = "373737" },
+            { FontColor = "ffffff", MainColor = "242424", AccentColor = "dd4d6e", BackgroundColor = "1c1c1c", OutlineColor = "373737", GradientColor = "3b2429" },
         },
         ["Mint"] = {
             5,
-            { FontColor = "ffffff", MainColor = "242424", AccentColor = "3db488", BackgroundColor = "1c1c1c", OutlineColor = "373737" },
+            { FontColor = "ffffff", MainColor = "242424", AccentColor = "3db488", BackgroundColor = "1c1c1c", OutlineColor = "373737", GradientColor = "21342d" },
         },
         ["Tokyo Night"] = {
             6,
-            { FontColor = "ffffff", MainColor = "191925", AccentColor = "6759b3", BackgroundColor = "16161f", OutlineColor = "323232" },
+            { FontColor = "ffffff", MainColor = "191925", AccentColor = "7f73bf", BackgroundColor = "16161f", OutlineColor = "323232", GradientColor = "272539" },
         },
         ["Ubuntu"] = {
             7,
-            { FontColor = "ffffff", MainColor = "3e3e3e", AccentColor = "e2581e", BackgroundColor = "323232", OutlineColor = "191919" },
+            { FontColor = "ffffff", MainColor = "3e3e3e", AccentColor = "e77647", BackgroundColor = "323232", OutlineColor = "191919", GradientColor = "4f3d35" },
         },
         ["Quartz"] = {
             8,
-            { FontColor = "ffffff", MainColor = "232330", AccentColor = "426e87", BackgroundColor = "1d1b26", OutlineColor = "27232f" },
+            { FontColor = "ffffff", MainColor = "232330", AccentColor = "5187a6", BackgroundColor = "1d1b26", OutlineColor = "27232f", GradientColor = "252c3a" },
         },
         ["Nord"] = {
             9,
-            { FontColor = "eceff4", MainColor = "3b4252", AccentColor = "88c0d0", BackgroundColor = "2e3440", OutlineColor = "4c566a" },
+            { FontColor = "eceff4", MainColor = "3b4252", AccentColor = "88c0d0", BackgroundColor = "2e3440", OutlineColor = "4c566a", GradientColor = "3c4a57" },
         },
         ["Dracula"] = {
             10,
-            { FontColor = "f8f8f2", MainColor = "44475a", AccentColor = "ff79c6", BackgroundColor = "282a36", OutlineColor = "6272a4" },
+            { FontColor = "f8f8f2", MainColor = "44475a", AccentColor = "ff79c6", BackgroundColor = "282a36", OutlineColor = "6272a4", GradientColor = "4a374d" },
         },
         ["Monokai"] = {
             11,
-            { FontColor = "f8f8f2", MainColor = "272822", AccentColor = "f92672", BackgroundColor = "1e1f1c", OutlineColor = "49483e" },
+            { FontColor = "f8f8f2", MainColor = "272822", AccentColor = "f92672", BackgroundColor = "1e1f1c", OutlineColor = "49483e", GradientColor = "41202a" },
         },
         ["Gruvbox"] = {
             12,
-            { FontColor = "ebdbb2", MainColor = "3c3836", AccentColor = "fb4934", BackgroundColor = "282828", OutlineColor = "504945" },
+            { FontColor = "ebdbb2", MainColor = "3c3836", AccentColor = "fb4b37", BackgroundColor = "282828", OutlineColor = "504945", GradientColor = "4a2e2a" },
         },
         ["Solarized"] = {
             13,
-            { FontColor = "839496", MainColor = "073642", AccentColor = "cb4b16", BackgroundColor = "002b36", OutlineColor = "586e75" },
+            { FontColor = "839496", MainColor = "073642", AccentColor = "e75e25", BackgroundColor = "002b36", OutlineColor = "586e75", GradientColor = "253333" },
         },
         ["Catppuccin"] = {
             14,
-            { FontColor = "d9e0ee", MainColor = "302d41", AccentColor = "f5c2e7", BackgroundColor = "1e1e2e", OutlineColor = "575268" },
+            { FontColor = "d9e0ee", MainColor = "302d41", AccentColor = "f5c2e7", BackgroundColor = "1e1e2e", OutlineColor = "575268", GradientColor = "40384c" },
         },
         ["One Dark"] = {
             15,
-            { FontColor = "abb2bf", MainColor = "282c34", AccentColor = "c678dd", BackgroundColor = "21252b", OutlineColor = "5c6370" },
+            { FontColor = "abb2bf", MainColor = "282c34", AccentColor = "c678dd", BackgroundColor = "21252b", OutlineColor = "5c6370", GradientColor = "3b3247" },
         },
         ["Cyberpunk"] = {
             16,
-            { FontColor = "f9f9f9", MainColor = "262335", AccentColor = "00ff9f", BackgroundColor = "1a1a2e", OutlineColor = "413c5e" },
+            { FontColor = "f9f9f9", MainColor = "262335", AccentColor = "00ff9f", BackgroundColor = "1a1a2e", OutlineColor = "413c5e", GradientColor = "163f40" },
         },
         ["Oceanic Next"] = {
             17,
-            { FontColor = "d8dee9", MainColor = "1b2b34", AccentColor = "6699cc", BackgroundColor = "16232a", OutlineColor = "343d46" },
+            { FontColor = "d8dee9", MainColor = "1b2b34", AccentColor = "6699cc", BackgroundColor = "16232a", OutlineColor = "343d46", GradientColor = "233644" },
         },
         ["Material"] = {
             18,
-            { FontColor = "eeffff", MainColor = "212121", AccentColor = "82aaff", BackgroundColor = "151515", OutlineColor = "424242" },
+            { FontColor = "eeffff", MainColor = "212121", AccentColor = "82aaff", BackgroundColor = "151515", OutlineColor = "424242", GradientColor = "262d3a" },
         }
     }
 
@@ -206,7 +214,7 @@ do
             if isfolder(str) then
                 continue
             end
-            makefolder(str)
+            pcall(makefolder, str)
         end
     end
 
@@ -253,6 +261,17 @@ do
                 if self.Library.Options[idx] then
                     self.Library.Options[idx]:SetValue(val)
                 end
+            elseif idx == "GradientColor" then
+                local success, color = pcall(Color3.fromHex, val)
+                if not success then
+                    continue
+                end
+
+                self.Library.Scheme.GradientColor = color
+
+                if self.Library.Options.GradientColor then
+                    self.Library.Options.GradientColor:SetValueRGB(color)
+                end
             elseif table.find(ThemeFields, idx) then
                 local success, color = pcall(Color3.fromHex, val)
                 if not success then
@@ -264,6 +283,17 @@ do
                 if self.Library.Options[idx] then
                     self.Library.Options[idx]:SetValueRGB(color)
                 end
+            end
+        end
+
+        --// Older themes have no gradient color; derive one so gradients still follow the theme.
+        if typeof(ThemeData.GradientColor) ~= "string" then
+            local Scheme = self.Library.Scheme
+            local Derived = DeriveGradient(Scheme.BackgroundColor, Scheme.AccentColor)
+            Scheme.GradientColor = Derived
+
+            if self.Library.Options.GradientColor then
+                self.Library.Options.GradientColor:SetValueRGB(Derived)
             end
         end
 
@@ -328,10 +358,15 @@ do
             return { Ratio = math.huge, PairName = "", Passes = true }
         end
 
-        local FontColor = FontColorOption.Value
+        --// Judge the colors as drawn: the library keeps them apart when a theme does not.
+        local function Drawn(Name: string, Option: any)
+            return Library.GetColor and Library:GetColor(Name) or Option.Value
+        end
+
+        local FontColor = Drawn("FontColor", FontColorOption)
         local Surfaces = {
             { Name = "font color vs. background color", Color = BackgroundColorOption.Value },
-            { Name = "font color vs. main color", Color = MainColorOption.Value },
+            { Name = "font color vs. main color", Color = Drawn("MainColor", MainColorOption) },
         }
 
         local WorstRatio, WorstName = math.huge, ""
@@ -402,6 +437,10 @@ do
             if self.Library.Options and self.Library.Options[field] then
                 self.Library.Scheme[field] = self.Library.Options[field].Value
             end
+        end
+
+        if self.Library.Options and self.Library.Options.GradientColor then
+            self.Library.Scheme.GradientColor = self.Library.Options.GradientColor.Value
         end
 
         if self.Library.Options and self.Library.Options.BackgroundImage then
@@ -566,6 +605,18 @@ do
             end
         end
 
+        if typeof(theme["GradientColor"]) == "Color3" then
+            FinalTheme["GradientColor"] = "#" .. theme["GradientColor"]:ToHex()
+            LibraryScheme["GradientColor"] = theme["GradientColor"]
+        elseif typeof(theme["GradientColor"]) == "string" then
+            FinalTheme["GradientColor"] = if theme["GradientColor"]:sub(1, 1) == "#" then theme["GradientColor"] else ("#" .. theme["GradientColor"])
+            LibraryScheme["GradientColor"] = Color3.fromHex(theme["GradientColor"])
+        else
+            local Derived = DeriveGradient(LibraryScheme.BackgroundColor, LibraryScheme.AccentColor)
+            FinalTheme["GradientColor"] = "#" .. Derived:ToHex()
+            LibraryScheme["GradientColor"] = Derived
+        end
+
         if typeof(theme["FontFace"]) == "EnumItem" then
             FinalTheme["FontFace"] = theme["FontFace"].Name
             LibraryScheme["Font"] = Font.fromEnum(theme["FontFace"])
@@ -575,8 +626,8 @@ do
             LibraryScheme["Font"] = Font.fromEnum(Enum.Font[theme["FontFace"]])
 
         else
-            FinalTheme["FontFace"] = "GothamMedium"
-            LibraryScheme["Font"] = Font.fromEnum(Enum.Font.GothamMedium)
+            FinalTheme["FontFace"] = "BuilderSansMedium"
+            LibraryScheme["Font"] = Font.fromEnum(Enum.Font.BuilderSansMedium)
         end
 
         for _, field in { "RedColor", "DarkColor", "WhiteColor" } do
@@ -601,6 +652,9 @@ do
         local theme = {}
         for _, field in ThemeFields do
             theme[field] = self.Library.Options[field].Value:ToHex()
+        end
+        if self.Library.Options["GradientColor"] then
+            theme["GradientColor"] = self.Library.Options["GradientColor"].Value:ToHex()
         end
         theme["FontFace"] = self.Library.Options["FontFace"].Value
         theme["BackgroundImage"] = self.Library.Options["BackgroundImage"] and self.Library.Options["BackgroundImage"].Value or ""
@@ -712,6 +766,10 @@ do
             :AddLabel("Outline color")
             :AddColorPicker("OutlineColor", { Default = self.Library.Scheme.OutlineColor })
         groupbox:AddLabel("Font color"):AddColorPicker("FontColor", { Default = self.Library.Scheme.FontColor })
+        groupbox:AddLabel("Gradient color"):AddColorPicker("GradientColor", {
+            Default = self.Library.Scheme.GradientColor
+                or DeriveGradient(self.Library.Scheme.BackgroundColor, self.Library.Scheme.AccentColor),
+        })
 
         --// Accessibility: live contrast readout for the colors above
         ThemeManager.ContrastLabel = groupbox:AddLabel({
@@ -721,8 +779,8 @@ do
 
         groupbox:AddDropdown("FontFace", {
             Text = "Font Face",
-            Default = "GothamMedium",
-            Values = { "BuilderSans", "Code", "Fantasy", "Gotham", "GothamMedium", "Jura", "Roboto", "RobotoMono", "SourceSans" },
+            Default = "BuilderSansMedium",
+            Values = { "BuilderSans", "BuilderSansMedium", "Code", "Fantasy", "Gotham", "GothamMedium", "Jura", "Roboto", "RobotoMono", "SourceSans" },
         })
 
         groupbox:AddInput("BackgroundImage", {
@@ -731,6 +789,26 @@ do
             Finished = true,
             ClearTextOnFocus = false,
             ClearTextOnBlur = false,
+        })
+
+        groupbox:AddToggle("ThemeManager_Gradients", {
+            Text = "Gradients",
+            Default = self.Library.GradientsEnabled ~= false,
+            Callback = function(Value)
+                self.Library:SetGradientsEnabled(Value)
+            end,
+        })
+
+        groupbox:AddSlider("ThemeManager_Transparency", {
+            Text = "Window transparency",
+            Default = math.floor((self.Library.WindowTransparency or 0) * 100 + 0.5),
+            Min = 0,
+            Max = 85,
+            Rounding = 0,
+            Suffix = "%",
+            Callback = function(Value)
+                self.Library:SetWindowTransparency(Value / 100)
+            end,
         })
 
         local ThemesArray = {}
@@ -1016,6 +1094,9 @@ do
             end
         end)
 
+        if self.Library.Breathe then
+            self.Library:Breathe()
+        end
         self:LoadDefault()
         self:UpdateContrastWarning()
         self.AppliedToTab = true
@@ -1031,6 +1112,7 @@ do
         self.Library.Options.AccentColor:OnChanged(UpdateTheme)
         self.Library.Options.OutlineColor:OnChanged(UpdateTheme)
         self.Library.Options.FontColor:OnChanged(UpdateTheme)
+        self.Library.Options.GradientColor:OnChanged(UpdateTheme)
         self.Library.Options.FontFace:OnChanged(function(Value)
             self.Library:SetFont(Enum.Font[Value])
             self.Library:UpdateColorsUsingRegistry()
@@ -1059,5 +1141,7 @@ do
     ThemeManager:BuildFolderTree()
 end
 
-getgenv().AstralThemeManager = ThemeManager
+pcall(function()
+    getgenv().AstralThemeManager = ThemeManager
+end)
 return ThemeManager

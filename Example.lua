@@ -3,17 +3,25 @@
 --============================================================================
 
 -- Load the Astral UI library.
-local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua"))()
-local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua"))()
-local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua"))()
+local Library
+local SaveManager
+local ThemeManager
+
+local AstralFolder = (typeof(script) == "Instance" and script.Parent and script.Parent:FindFirstChild("Astral") and script.Parent)
+    or game:GetService("ReplicatedStorage"):FindFirstChild("Astral")
+
+if AstralFolder and AstralFolder:FindFirstChild("Astral") then
+    Library = require(AstralFolder:WaitForChild("Astral"))
+    SaveManager = require(AstralFolder:WaitForChild("Addons"):WaitForChild("SaveManager"))
+    ThemeManager = require(AstralFolder:WaitForChild("Addons"):WaitForChild("ThemeManager"))
+else
+    Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua"))()
+    SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua"))()
+    ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua"))()
+end
 
 SaveManager:SetLibrary(Library)
 ThemeManager:SetLibrary(Library)
-
---// Build stamp: proves which Astral.lua actually loaded (HttpGet can serve
---// a cached copy). Printed + shown in the window footer below. \\--
-local AstralBuild = tostring((Library and (Library.BuildId or Library.VERSION)) or "unknown")
-print("[Astral] loaded build:", AstralBuild)
 
 -- NOTE: SetLibrary MUST be called before Library:CreateWindow (below), not
 -- after. CreateWindow decides synchronously, before it returns, whether to
@@ -29,7 +37,10 @@ print("[Astral] loaded build:", AstralBuild)
 -- WINDOW
 --============================================================================
 -- Library:CreateWindow(Info) -> Window
---   Title, Icon, Footer      Header text/icon and footer text
+--   Title, Subtitle, Icon    Header text (Subtitle sits under it, smaller and lighter) and icon
+--   Footer                    Footer text at the bottom of the sidebar; FooterLeft / FooterRight sit under the page
+--   DiscordLink, DiscordAction  Discord button at the bottom of the sidebar (nil = no button)
+--   Transparency, Gradient   Window see-through amount (0-0.85) and the background gradient on/off
 --   Size, Center             UDim2 size, whether to center on screen
 --   Resizable                Lets the user drag-resize the window
 --   ToggleKeybind             Enum.KeyCode that shows/hides the window
@@ -40,8 +51,15 @@ print("[Astral] loaded build:", AstralBuild)
 --============================================================================
 local Window = Library:CreateWindow({
     Title            = "Astral UI — Reference",
+    Subtitle         = "Quick Reference",
+    TitleAlignment   = "Left",       -- "Left" | "Center" | "Right": where the title block sits and how the title aligns
+    SubtitleAlignment = nil,         -- same options; nil follows TitleAlignment
     Icon             = "AstralIcon",
-    Footer           = "Quick Reference",
+    Footer           = "RightControl toggles the UI",
+    FooterLeft       = "Astral",
+    FooterRight      = "Reference build",
+    DiscordLink      = "https://discord.gg/your-invite", -- shows a floating Discord button at the bottom of the sidebar; put your own invite here
+    DiscordAction    = "copy",       -- "copy" copies the link, "open" opens the invite in the Discord app
     Size             = UDim2.fromOffset(940, 620),
     Center           = true,
     Resizable        = true,
@@ -52,6 +70,11 @@ local Window = Library:CreateWindow({
     SidebarWidth     = 210,
     EnableSidebarResize = true,
     SidebarCompacted = false,
+    Transparency     = 0.3,          -- 0-0.85: see-through amount for the window, pages, elements and overlays
+    Gradient         = false,        -- gradient background across everything; false = flat colors
+    GradientRotation = 45,
+    PopOutBoxes      = true,         -- pop-out button on every section header
+    TabButtonsStyle  = { Gap = 2, Padding = 0, CornerRadius = 8, Indicator = true, IndicatorWidth = 3, IndicatorHeight = 16 },
     SingleInstance   = true,
     AutoShow         = true,
 })
@@ -63,6 +86,7 @@ local Window = Library:CreateWindow({
 local ElementsSection = Window:AddTabSection({ Name = "Elements",  Open = true })
 local LayoutSection   = Window:AddTabSection({ Name = "Layout",    Open = true })
 local AdvancedSection = Window:AddTabSection({ Name = "Advanced",  Open = false })
+local ShowcaseSection = Window:AddTabSection({ Name = "Showcase",  Open = false })
 local SettingsSection = Window:AddTabSection({ Name = "Settings",  Open = false })
 
 --============================================================================
@@ -81,6 +105,11 @@ local NestedTab     = LayoutSection:AddTab({ Name = "Nested & Groups",Icon = "gi
 local DialogsTab    = AdvancedSection:AddTab({ Name = "Dialogs",   Icon = "message-square",      Description = "Modal popups and confirmations" })
 local OverlaysTab   = AdvancedSection:AddTab({ Name = "Overlays",  Icon = "picture-in-picture-2", Description = "Draggable overlays, context menus, and the overlay manager" })
 
+local RowsTab       = ShowcaseSection:AddTab({ Name = "Rows & Combos",  Icon = "layout-dashboard", Description = "Dropdown + icon buttons, row widths" })
+local RichTab       = ShowcaseSection:AddTab({ Name = "Icons & Subtext", Icon = "info",             Description = "Icons, subtext, section options" })
+local DataTab       = ShowcaseSection:AddTab({ Name = "Data",           Icon = "columns-2",        Description = "Stepper, table, priority list" })
+local DropdownTab   = ShowcaseSection:AddTab({ Name = "Dropdowns",      Icon = "list",             Description = "Layouts, multi-select, search" })
+local WindowTab     = ShowcaseSection:AddTab({ Name = "Window & Overlays", Icon = "settings",      Description = "Tab groups, window API, notifications" })
 local SettingsTab   = SettingsSection:AddTab({ Name = "Settings", Icon = "settings", Description = "UI scale, theme, and saved configs" })
 
 --============================================================================
@@ -90,7 +119,11 @@ local SettingsTab   = SettingsSection:AddTab({ Name = "Settings", Icon = "settin
 --   Text, Default, Callback, Changed (alias of Callback), Risky, Disabled,
 --   Visible, Tooltip, DisabledTooltip
 -- Methods: SetValue, SetText, SetDisabled, SetVisible, OnChanged
--- Addons (attach after creation): Toggle:AddKeyPicker / Toggle:AddColorPicker
+-- Addons (attach after creation): Toggle:AddKeyPicker / Toggle:AddColorPicker / Toggle:AddSettings
+--
+-- Sections: the arrow button in a section header pops it out into a floating
+-- panel (Section:SetPoppedOut). Section:SetMaxHeight(n) makes tall sections
+-- scroll; SectionGroup:SetMaxHeight(n) does the same for tabbed groups.
 local ToggleSection = FormTab:AddLeftSection("Toggle — every method")
 
 local BasicToggle = ToggleSection:AddToggle("BasicToggle", {
@@ -102,7 +135,94 @@ local BasicToggle = ToggleSection:AddToggle("BasicToggle", {
 })
 -- OnChanged: attach an ADDITIONAL listener alongside Callback (both fire)
 BasicToggle:OnChanged(function(Value)
-    print({ Event = "BasicToggle", Value = Value })
+    -- runs with the new value; put your code here
+end)
+
+-- AddSettings: a gear button that expands a panel holding any normal elements
+-- (also works on Label, Button, Input and Dropdown).
+local BasicToggleSettings = BasicToggle:AddSettings()
+BasicToggleSettings:AddSlider("BasicToggleStrength", {
+    Text = "Strength",
+    Default = 50,
+    Min = 0,
+    Max = 100,
+    Rounding = 0,
+})
+BasicToggleSettings:AddToggle("BasicToggleAnnounce", {
+    Text = "Announce changes",
+    Default = false,
+})
+
+-- ====================== Element combinations ======================
+-- Rows put several controls on one line, icons/subtext decorate elements and sections,
+-- and there are steppers, tables and priority lists.
+local ComboSection = FormTab:AddSection({
+    Side = 2,
+    Name = "Combinations",
+    Subtext = "Rows, steppers, tables, priority lists",
+    Icon = "layout-dashboard",
+    IconStyle = "Tile",
+})
+
+-- A dropdown with square icon buttons next to it. Width is "Fill" (default, shares the free space),
+-- "Auto" (fits its content) or a number of pixels.
+local PresetRow = ComboSection:AddRow()
+PresetRow:AddDropdown("PresetList", { Values = { "Preset 1", "Preset 2" }, Default = 1 })
+PresetRow:AddIconButton({ Icon = "pencil", Tooltip = "Rename", Func = function() Library:Notify("Rename clicked", 2) end })
+PresetRow:AddIconButton({ Icon = "trash-2", Tooltip = "Delete", Func = function() Library:Notify("Delete clicked", 2) end })
+PresetRow:AddIconButton({ Icon = "plus", Tooltip = "New preset", Func = function() Library:Notify("New preset clicked", 2) end })
+
+-- Icon + subtext on an element (IconStyle = "Tile" gives the accent icon tile).
+ComboSection:AddToggle("AdvancedLanes", {
+    Text = "Advanced Lanes",
+    Subtext = "% of the path, per lane",
+    Icon = "git-branch",
+    IconStyle = "Tile",
+})
+
+-- +/- stepper with increments, defaults and text for special values.
+ComboSection:AddStepper("StepAmount", { Text = "Amount", Icon = "layers", Default = 1, Min = 1, Max = 10 })
+ComboSection:AddStepper("StepUpgrade", {
+    Text = "Upgrade to",
+    Icon = "chevrons-up",
+    Default = 3,
+    Min = 0,
+    Max = 5,
+    ValueTexts = { [5] = "Max", [0] = "Default" },
+})
+
+-- Label and selection box share a line by default. BoxSide = "Left" flips them, Layout = "Stacked" stacks them.
+ComboSection:AddDropdown("ComboDifficulty", { Text = "Difficulty", Values = { "Easy", "Normal", "Hard" }, Default = "Hard" })
+ComboSection:AddDropdown("ComboTargets", {
+    Text = "Targets",
+    Values = { "Head", "Torso", "Arms", "Legs" },
+    Multi = true,
+    Searchable = true, -- opens first; the search field only types once you click it
+    Default = { "Head" },
+})
+
+-- Table for showing data.
+local StatsTable = ComboSection:AddTable("StatsTable", {
+    Text = "Session stats",
+    Columns = { "Name", { Name = "Value", Align = "Right", Width = 70 } },
+    Rows = { { "Kills", 12 }, { "Deaths", 3 }, { "Assists", 7 } },
+    Selectable = true,
+})
+StatsTable:OnChanged(function(Index, Row)
+    -- runs with the new value; put your code here
+end)
+
+-- Priority list: each item can be moved up or down; the order is a list of ids.
+local RunOrder = ComboSection:AddPriorityList("RunOrder", {
+    Text = "Run order",
+    Items = {
+        { Id = "daily", Name = "Daily Challenge", Value = "Off" },
+        { Id = "challenge", Name = "Challenge", Value = "Off" },
+        { Id = "raid", Name = "Raid", Value = "Off" },
+    },
+})
+RunOrder:OnChanged(function(Order)
+    -- runs with the new value; put your code here
 end)
 
 -- Risky = true, combined with a Tooltip
@@ -156,7 +276,7 @@ local CheckboxSection = FormTab:AddRightSection("Checkbox variant")
 CheckboxSection:AddCheckbox("BasicCheckbox", {
     Text = "Checkbox Style",
     Default = false,
-    Callback = function(Value) print({ Event = "BasicCheckbox", Value = Value }) end,
+    Callback = function(Value) end,
 })
 CheckboxSection:AddCheckbox("RiskyCheckbox", {
     Text = "Risky Checkbox",
@@ -189,7 +309,7 @@ local SpeedSlider = SliderSection:AddSlider("SpeedSlider", {
     Suffix = " studs/s",
 })
 SpeedSlider:OnChanged(function(Value)
-    print({ Event = "SpeedSlider", Value = Value })
+    -- runs with the new value; put your code here
 end)
 
 SliderSection:AddButton({
@@ -298,10 +418,10 @@ local ModeDropdown = DropdownSection:AddDropdown("ModeDropdown", {
     Text = "Select Mode",
     Values = { "Option A", "Option B", "Option C" },
     Default = "Option A",
-    Callback = function(Value) print({ Event = "ModeDropdown", Value = Value }) end,
+    Callback = function(Value) end,
 })
 ModeDropdown:OnChanged(function(Value)
-    print({ Event = "ModeDropdown", Value = Value })
+    -- runs with the new value; put your code here
 end)
 
 -- Combination: AllowNull (can deselect the last item) + DisabledValues
@@ -371,7 +491,7 @@ local RolesDropdown = FormTab:AddLeftSection("Dropdown — multi-select"):AddDro
     Multi = true,
     Searchable = true,
     MaxVisibleDropdownItems = 6,
-    Callback = function(Value) print({ Event = "RolesDropdown", Value = Value }) end,
+    Callback = function(Value) end,
 })
 
 -- GetActiveValues, SetSelectedValue, DeselectValue, ClearSelectedValues
@@ -417,7 +537,7 @@ local NameInput = InputSection:AddInput("NameInput", {
     Default = "",
 })
 NameInput:OnChanged(function(Value)
-    print({ Event = "NameInput", Value = Value })
+    -- runs with the new value; put your code here
 end)
 
 InputSection:AddButton({
@@ -448,7 +568,7 @@ InputSection:AddInput("NumericInput", {
     Placeholder = "123",
     Numeric = true,
     Finished = true,
-    Callback = function(Value) print({ Event = "NumericInput", Value = Value }) end,
+    Callback = function(Value) end,
 })
 
 -- Combination: AllowEmpty = false + EmptyReset (falls back when cleared)
@@ -542,7 +662,7 @@ local HealthBar = ProgressSection:AddProgressBar("HealthBar", {
     Suffix = " HP",
 })
 HealthBar:OnChanged(function(Value)
-    print({ Event = "HealthBar", Value = Value })
+    -- runs with the new value; put your code here
 end)
 
 ProgressSection:AddButton({
@@ -665,7 +785,7 @@ VideoSection:AddLabel({
     DoesWrap = true,
 })
 local DemoVideo = VideoSection:AddVideo("DemoVideo", {
-    Video = "rbxassetid://0",
+    Video = "", -- put your own "rbxassetid://..." here
     Looped = false,
     Playing = false,
     Volume = 0.5,
@@ -796,7 +916,7 @@ MainButton:AddButton({
 
 -- Shorthand form: AddButton("Label", function)
 ButtonSection:AddButton("Shorthand Button", function()
-    print({ Event = "ShorthandButton", Clicked = true })
+    Library:Notify("Shorthand button clicked", 2)
 end)
 
 ButtonSection:AddButton({
@@ -875,7 +995,7 @@ local BoundKey = BoundToggle:AddKeyPicker("BoundToggleKey", {
     SyncToggleState = true,
 })
 BoundKey:OnChanged(function(KeyCode, Modifiers)
-    print({ Event = "BoundToggleKey", KeyCode = KeyCode, Modifiers = Modifiers })
+    -- runs with the new value; put your code here
 end)
 
 -- Mode = "Hold" on a mouse button, with SyncToggleState again
@@ -890,7 +1010,7 @@ local HoldKey = HoldToggle:AddKeyPicker("HoldToggleKey", {
     SyncToggleState = true,
 })
 HoldKey:OnChanged(function(KeyCode, Modifiers)
-    print({ Event = "HoldToggleKey", KeyCode = KeyCode, Modifiers = Modifiers })
+    -- runs with the new value; put your code here
 end)
 
 -- Mode = "Press" with DefaultModifiers, attached to a Label (fires once
@@ -902,7 +1022,7 @@ PressLabel:AddKeyPicker("PressKey", {
     DefaultModifiers = { "LCtrl", "LShift" },
     Mode = "Press",
     Callback = function(State)
-        print({ Event = "PressKey", State = State })
+        -- runs with the new value; put your code here
     end,
 })
 
@@ -936,7 +1056,7 @@ local AccentPicker = ColorLabel:AddColorPicker("AccentColor", {
     Title = "Pick a Color",
 })
 AccentPicker:OnChanged(function(Color)
-    print({ Event = "AccentColor", Color = Color })
+    -- runs with the new value; put your code here
 end)
 
 -- Combination: attached to a Toggle instead of a Label, with Transparency
@@ -1016,10 +1136,10 @@ RightB:AddSlider("RightSlider", { Text = "Value", Default = 50, Min = 0, Max = 1
 -- level sections do.
 local Parent = NestedTab:AddSection("Sub-Sections")
 
-local SubA = Parent:AddSubSection({ Name = "Nested (open)", IconName = "chevron-down", DefaultOpen = true })
+local SubA = Parent:AddSubSection({ Name = "Nested (open)", IconName = "folder-open", DefaultOpen = true })
 SubA:AddToggle("SubToggleA", { Text = "Nested Toggle", Default = false })
 
-local SubB = Parent:AddSubSection({ Name = "Nested (closed)", IconName = "chevron-right", DefaultOpen = false })
+local SubB = Parent:AddSubSection({ Name = "Nested (closed)", IconName = "folder", DefaultOpen = false })
 SubB:AddLabel("Click the header above to expand this.")
 
 -- Tab:AddSectionGroup({ Side }) -> Group with Group:AddTab(Name, Icon) pages
@@ -1502,14 +1622,24 @@ ContextSection:AddLabel({
     DoesWrap = true,
 })
 
+-- Your own instances follow the theme once their colors are in the registry.
+local function StyleAnchor(Button)
+    Button.BackgroundColor3 = Library:GetColor("MainColor")
+    Button.TextColor3 = Library:GetColor("FontColor")
+    Library:AddToRegistry(Button, { BackgroundColor3 = "MainColor", TextColor3 = "FontColor" })
+
+    local Corner = Instance.new("UICorner")
+    Corner.CornerRadius = UDim.new(0, Library.CornerRadius / 2)
+    Corner.Parent = Button
+end
+
 local Anchor = Instance.new("TextButton")
 Anchor.Size = UDim2.new(1, 0, 0, 36)
-Anchor.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
 Anchor.Text = "Right-Click Me"
-Anchor.TextColor3 = Color3.new(1, 1, 1)
-Anchor.Font = Enum.Font.GothamMedium
-Anchor.TextSize = 14
+Anchor.FontFace = Library.Scheme.Font
+Anchor.TextSize = 15
 Anchor.AutoButtonColor = false
+StyleAnchor(Anchor)
 ContextSection:AddUIPassthrough("ContextAnchor", { Instance = Anchor, Height = 40 })
 
 local RightClickMenu = Library:AddContextMenu(
@@ -1647,12 +1777,11 @@ ListMenuSection:AddLabel({ Text = "Right-click below for a list-style menu.", Do
 
 local ListAnchor = Instance.new("TextButton")
 ListAnchor.Size = UDim2.new(1, 0, 0, 36)
-ListAnchor.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
 ListAnchor.Text = "Right-Click For Actions"
-ListAnchor.TextColor3 = Color3.new(1, 1, 1)
-ListAnchor.Font = Enum.Font.GothamMedium
-ListAnchor.TextSize = 14
+ListAnchor.FontFace = Library.Scheme.Font
+ListAnchor.TextSize = 15
 ListAnchor.AutoButtonColor = false
+StyleAnchor(ListAnchor)
 ListMenuSection:AddUIPassthrough("ListMenuAnchor", { Instance = ListAnchor, Height = 40 })
 
 local ListMenu = Library:AddContextMenu(
@@ -1687,6 +1816,895 @@ ListAnchor.InputBegan:Connect(function(Input)
         ListMenu:Toggle()
     end
 end)
+
+--============================================================================
+-- SHOWCASE: every newer element, option and method
+--============================================================================
+
+-- ---------------------------------------------------------------------------
+-- Rows & combinations
+-- ---------------------------------------------------------------------------
+local PresetSection = RowsTab:AddSection({
+    Side = 1,
+    Name = "Dropdown + icon buttons",
+    Subtext = "Section:AddRow() puts controls on one line",
+    Icon = "layout-dashboard",
+    IconStyle = "Tile",
+})
+
+-- Row item sizing: Width = "Fill" (default, shares the free space), "Auto" (fits its content), or pixels.
+-- Weight changes how much of the free space a Fill item takes.
+local PresetRow = PresetSection:AddRow()
+local PresetDropdown = PresetRow:AddDropdown("Show_Preset", { Values = { "Preset 1", "Preset 2", "Preset 3" }, Default = 1 })
+PresetRow:AddIconButton({ Icon = "pencil", Tooltip = "Rename", Func = function() Library:Notify("Rename preset") end })
+PresetRow:AddIconButton({ Icon = "trash-2", Tooltip = "Delete", Risky = true, Func = function() Library:Notify("Delete preset") end })
+PresetRow:AddIconButton({ Icon = "plus", Tooltip = "New preset", Func = function() Library:Notify("New preset") end })
+
+PresetSection:AddDivider("Width modes")
+
+local WidthRow = PresetSection:AddRow()
+WidthRow:AddButton({ Text = "x1" })
+WidthRow:AddButton({ Text = "x2", Weight = 2 })
+WidthRow:AddButton({ Text = "80px", Width = 80 })
+
+local AutoRow = PresetSection:AddRow()
+AutoRow:AddIconButton({ Icon = "plus", Text = "Auto", Width = "Auto" })
+AutoRow:AddIconButton({ Icon = "x", Width = "Auto" })
+AutoRow:AddDropdown("Show_AutoRowDD", { Values = { "Takes the rest", "Of the row" }, Default = 1 })
+
+local MixedRow = PresetSection:AddRow()
+MixedRow:AddInput("Show_RowInput", { Placeholder = "Input fills", Width = "Fill" })
+MixedRow:AddIconButton({ Icon = "search", Tooltip = "Search" })
+
+local StepRow = PresetSection:AddRow()
+StepRow:AddStepper("Show_RowStep", { Text = "Stepper in a row", Min = 0, Max = 20, Default = 5 })
+
+local IconButtonSection = RowsTab:AddSection({ Side = 2, Name = "IconButton", Icon = "mouse-pointer-2" })
+local Showcased = IconButtonSection:AddIconButton("Show_IconButton", { Icon = "settings", Text = "Icon + text", Tooltip = "Hover me", Func = function() Library:Notify("IconButton clicked") end })
+IconButtonSection:AddIconButton({ Icon = "plus", DisabledTooltip = "Disabled", Disabled = true })
+IconButtonSection:AddButton({ Text = "IconButton:SetText('Renamed')", Func = function() Showcased:SetText("Renamed") end })
+IconButtonSection:AddButton({ Text = "IconButton:SetIcon('x')", Func = function() Showcased:SetIcon("x") end })
+IconButtonSection:AddButton({ Text = "IconButton:SetDisabled(true / false)", Func = function() Showcased:SetDisabled(not Showcased.Disabled) end })
+IconButtonSection:AddButton({ Text = "IconButton:SetVisible(false) for 1s", Func = function()
+    Showcased:SetVisible(false)
+    task.delay(1, function() Showcased:SetVisible(true) end)
+end })
+
+local RowMethodsSection = RowsTab:AddSection({ Side = 2, Name = "Row methods", Icon = "git-branch" })
+RowMethodsSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 200)", Func = function() PresetRow:SetItemWidth(PresetDropdown, 200) end })
+RowMethodsSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 'Fill')", Func = function() PresetRow:SetItemWidth(PresetDropdown, "Fill") end })
+RowMethodsSection:AddButton({ Text = "Row:SetVisible(false) for 1s", Func = function()
+    WidthRow:SetVisible(false)
+    task.delay(1, function() WidthRow:SetVisible(true) end)
+end })
+RowMethodsSection:AddLabel({ Text = "Rows accept AddDropdown, AddIconButton, AddButton, AddInput, AddLabel, AddStepper, AddToggle, AddCheckbox and AddSlider.", DoesWrap = true })
+
+-- ---------------------------------------------------------------------------
+-- Icons and subtext on every element
+-- ---------------------------------------------------------------------------
+local RichSection = RichTab:AddSection({
+    Side = 1,
+    Name = "Icons and subtext",
+    Subtext = "Icon, Subtext, IconStyle, IconColor, IconBackground",
+    Icon = "info",
+    IconStyle = "Tile",
+})
+
+-- A Lucide icon name, an asset id / picture, or an icon table all work as Icon.
+RichSection:AddToggle("Show_RichTile", { Text = "Advanced Lanes", Subtext = "% of the path, per lane", Icon = "git-branch", IconStyle = "Tile" })
+RichSection:AddToggle("Show_RichInline", { Text = "Inline icon", Subtext = "Small icon, default style", Icon = "key" })
+RichSection:AddToggle("Show_RichColor", { Text = "Colored icon", Icon = "settings", IconColor = Color3.fromRGB(255, 120, 120) })
+RichSection:AddToggle("Show_RichBare", { Text = "Tile without a background", Icon = "settings", IconStyle = "Tile", IconBackground = false })
+RichSection:AddCheckbox("Show_RichCheck", { Text = "Checkbox with subtext", Subtext = "Subtext wraps onto more lines when it is long enough to need them.", Icon = "check" })
+local RichLabel = RichSection:AddLabel({ Text = "Label", Subtext = "A label with an icon tile and subtext", Icon = "message-square", IconStyle = "Tile" })
+RichSection:AddInput("Show_RichInput", { Text = "Input", Subtext = "Subtext sits tight under the title", Icon = "type", Placeholder = "Type here..." })
+RichSection:AddSlider("Show_RichSlider", { Text = "Slider", Subtext = "Also supports icons", Icon = "sliders-horizontal", Min = 0, Max = 100, Default = 40, Rounding = 0 })
+RichSection:AddStepper("Show_RichStepper", { Text = "Stepper", Subtext = "With +/- buttons", Icon = "layers", Min = 0, Max = 10, Default = 3 })
+RichSection:AddDropdown("Show_RichDropdown", { Text = "Dropdown", Subtext = "Subtext does not leave a gap below the box", Icon = "list", Values = { "One", "Two", "Three" }, Default = 1 })
+RichSection:AddButton({ Text = "Label:SetSubtext / SetIcon", Func = function()
+    RichLabel:SetSubtext("Changed at " .. os.date("%H:%M:%S"))
+    RichLabel:SetIcon("key")
+end })
+
+local SectionOptions = RichTab:AddSection({ Side = 2, Name = "Section options", Subtext = "MaxHeight scrolls, PopOut docks", Icon = "columns-2", IconStyle = "Tile", MaxHeight = 150 })
+for Index = 1, 8 do
+    SectionOptions:AddLabel("Scrolling row " .. Index)
+end
+
+local MethodSection = RichTab:AddSection({ Side = 2, Name = "Section methods", Icon = "settings" })
+MethodSection:AddButton({ Text = "Section:SetPoppedOut(true)", Func = function() SectionOptions:SetPoppedOut(true) end })
+MethodSection:AddButton({ Text = "Section:SetPoppedOut(false)", Func = function() SectionOptions:SetPoppedOut(false) end })
+MethodSection:AddButton({ Text = "Section:TogglePoppedOut()", Func = function() SectionOptions:TogglePoppedOut() end })
+MethodSection:AddButton({ Text = "Section:SetPopOutWidth(320)", Func = function() SectionOptions:SetPopOutWidth(320) end })
+MethodSection:AddButton({ Text = "Section:SetMaxPopOutHeight(160)", Func = function() SectionOptions:SetMaxPopOutHeight(160) end })
+MethodSection:AddButton({ Text = "Section:SetMaxHeight(80)", Func = function() SectionOptions:SetMaxHeight(80) end })
+MethodSection:AddButton({ Text = "Section:SetMaxHeight(nil)", Func = function() SectionOptions:SetMaxHeight(nil) end })
+MethodSection:AddLabel({ Text = "Set PopOut = false on a section (or PopOutBoxes = false on the window) to remove the pop-out button.", DoesWrap = true })
+
+local NoPopSection = RichTab:AddSection({ Side = 1, Name = "PopOut = false", PopOut = false, Icon = "x" })
+NoPopSection:AddLabel("This section has no pop-out button.")
+
+-- ---------------------------------------------------------------------------
+-- Data: stepper, table, priority list
+-- ---------------------------------------------------------------------------
+local StepperSection = DataTab:AddSection({ Side = 1, Name = "Stepper", Icon = "layers" })
+local AmountStepper = StepperSection:AddStepper("Show_Amount", {
+    Text = "Amount", Icon = "layers", Default = 1, Min = 1, Max = 10, Increment = 1,
+    Callback = function(Value) end,
+})
+local UpgradeStepper = StepperSection:AddStepper("Show_Upgrade", {
+    Text = "Upgrade to", Icon = "chevrons-up", Default = 3, Min = 0, Max = 5,
+    ValueTexts = { [5] = "Max", [0] = "Default" }, -- text for specific values
+})
+StepperSection:AddStepper("Show_Percent", { Text = "Percent", Default = 50, Min = 0, Max = 100, Increment = 5, Suffix = "%", Holdable = true })
+StepperSection:AddStepper("Show_Decimal", { Text = "Decimals", Default = 1, Min = 0, Max = 2, Increment = 0.25, Rounding = 2, Prefix = "x" })
+StepperSection:AddStepper("Show_Format", {
+    Text = "Custom format", Default = 90, Min = 0, Max = 360, Increment = 15,
+    Format = function(Value) return Value .. " deg" end, ValueWidth = 70,
+})
+StepperSection:AddButton({ Text = "Stepper:Increase() / Decrease()", Func = function()
+    AmountStepper:Increase()
+    UpgradeStepper:Decrease()
+end })
+StepperSection:AddButton({ Text = "Stepper:SetValue(7)  :Reset()", Func = function()
+    AmountStepper:SetValue(7)
+    task.delay(1, function() AmountStepper:Reset() end)
+end })
+StepperSection:AddButton({ Text = "Stepper:SetMax(5)  :SetIncrement(2)", Func = function()
+    AmountStepper:SetMax(5)
+    AmountStepper:SetIncrement(2)
+end })
+StepperSection:AddButton({ Text = "Stepper:SetDisabled(true / false)", Func = function() AmountStepper:SetDisabled(not AmountStepper.Disabled) end })
+
+local TableSection = DataTab:AddSection({ Side = 2, Name = "Table", Icon = "columns-2" })
+local StatsTable = TableSection:AddTable("Show_Stats", {
+    Text = "Session stats",
+    Subtext = "Click a row to select it",
+    Columns = {
+        { Name = "Name", Width = "Auto" },                          -- fits its content
+        { Name = "Value", Align = "Right", Width = 60 },            -- fixed pixels
+        { Name = "Note", Weight = 2 },                              -- takes the rest
+    },
+    Rows = {
+        { "Kills", 12, "this session" },
+        { "Deaths", 3, { Text = "ouch", Color = Color3.fromRGB(255, 110, 110) } },
+        { "Assists", 7, { Text = "teamwork", Icon = "user" } },
+    },
+    Selectable = true,
+    MaxHeight = 110,
+    Callback = function(Index, Row) end,
+})
+local CenteredTable = TableSection:AddTable("Show_Centered", {
+    Text = "Centered data",
+    Columns = { "Item", "Qty", "Price" },
+    Rows = { { "Sword", 1, "$10" }, { "Shield", 2, "$25" } },
+    Align = "Center",           -- every column centered (also per column: Align = "Right")
+    HeaderAlign = "Center",
+    Striped = true,
+})
+TableSection:AddTable("Show_Keyed", {
+    Columns = { { Name = "Player", Key = "name" }, { Name = "Score", Key = "score", Align = "Right" } },
+    Rows = { { name = "Alice", score = 120 }, { name = "Bob", score = 95 } },
+    Header = true, Striped = false, EmptyText = "Nobody here",
+})
+TableSection:AddButton({ Text = "Table:AddRow / RemoveRow", Func = function()
+    StatsTable:AddRow({ "Extra " .. #StatsTable:GetRows() + 1, math.random(1, 50), "added" })
+    if #StatsTable:GetRows() > 6 then StatsTable:RemoveRow(1) end
+end })
+TableSection:AddButton({ Text = "Table:Sort(2, descending)", Func = function() StatsTable:Sort(2, true) end })
+TableSection:AddButton({ Text = "Table:UpdateCell(1, 2, 99)", Func = function() StatsTable:UpdateCell(1, 2, 99) end })
+TableSection:AddButton({ Text = "Table:SetSelected(2)", Func = function() StatsTable:SetSelected(2) end })
+TableSection:AddButton({ Text = "Table:SetAlign('Center')", Func = function() StatsTable:SetAlign("Center") end })
+TableSection:AddButton({ Text = "Table:SetRows / Clear", Func = function()
+    StatsTable:Clear()
+    task.delay(1, function() StatsTable:SetRows({ { "A", 1, "x" }, { "B", 2, "y" } }) end)
+end })
+TableSection:AddButton({ Text = "Table:SetMaxHeight(60)", Func = function() StatsTable:SetMaxHeight(60) end })
+
+local PrioritySection = DataTab:AddSection({ Side = 1, Name = "Priority list", Icon = "git-branch" })
+local RunOrder = PrioritySection:AddPriorityList("Show_RunOrder", {
+    Text = "Run order",
+    Subtext = "Use the arrows to move an item",
+    Items = {
+        { Id = "daily", Name = "Daily Challenge", Value = "Off" },
+        { Id = "challenge", Name = "Challenge", Value = "Off", Icon = "crosshair" },
+        { Id = "raid", Name = "Raid", Value = "On" },
+        { Id = "locked", Name = "Locked item", Value = "n/a", Disabled = true },
+        "Portals",   -- a plain string works too
+    },
+    Callback = function(Order, MovedId, From, To) end,
+})
+PrioritySection:AddButton({ Text = "PriorityList:Move('raid', 1)", Func = function() RunOrder:Move("raid", 1) end })
+PrioritySection:AddButton({ Text = "PriorityList:MoveUp / MoveDown", Func = function()
+    RunOrder:MoveUp("challenge")
+    RunOrder:MoveDown(1)
+end })
+PrioritySection:AddButton({ Text = "PriorityList:SetOrder({...})", Func = function() RunOrder:SetOrder({ "raid", "challenge", "daily" }) end })
+PrioritySection:AddButton({ Text = "PriorityList:SetValue('daily', 'Auto')", Func = function() RunOrder:SetValue("daily", "Auto") end })
+PrioritySection:AddButton({ Text = "PriorityList:SetItemDisabled('raid', true / false)", Func = function()
+    local Index = RunOrder:GetIndex("raid")
+    RunOrder:SetItemDisabled("raid", not (RunOrder.Items[Index] and RunOrder.Items[Index].Disabled))
+end })
+PrioritySection:AddButton({ Text = "PriorityList:GetOrder() -> notify", Func = function() Library:Notify(table.concat(RunOrder:GetOrder(), ", ")) end })
+PrioritySection:AddButton({ Text = "PriorityList:SetItems({...})", Func = function() RunOrder:SetItems({ "One", "Two", "Three" }) end })
+
+-- ---------------------------------------------------------------------------
+-- Dropdown layouts and search
+-- ---------------------------------------------------------------------------
+local DropdownSection = DropdownTab:AddSection({ Side = 1, Name = "Layouts", Icon = "list" })
+DropdownSection:AddDropdown("Show_DDInline", { Text = "Inline (default)", Values = { "Easy", "Normal", "Hard" }, Default = "Hard" })
+DropdownSection:AddDropdown("Show_DDLeft", { Text = "Box on the left", Values = { "A", "B", "C" }, Default = 1, BoxSide = "Left" })
+DropdownSection:AddDropdown("Show_DDWidth", { Text = "BoxWidth = 0.35", Values = { "A", "B", "C" }, Default = 1, BoxWidth = 0.35 })
+DropdownSection:AddDropdown("Show_DDPixels", { Text = "BoxWidth = 110px", Values = { "A", "B", "C" }, Default = 1, BoxWidth = 110 })
+DropdownSection:AddDropdown("Show_DDStacked", { Text = "Stacked (old look)", Values = { "A", "B", "C" }, Default = 1, Layout = "Stacked" })
+DropdownSection:AddDropdown("Show_DDSub", { Text = "With subtext", Subtext = "The box stays attached to its list", Icon = "list", Values = { "A", "B", "C" }, Default = 1 })
+DropdownSection:AddDropdown("Show_DDGear", { Text = "With settings", Values = { "A", "B" }, Default = 1 }):AddSettings():AddToggle("Show_DDGearToggle", { Text = "Setting inside the gear" })
+
+local MultiSection = DropdownTab:AddSection({ Side = 2, Name = "Multi and search", Icon = "search" })
+local TargetDropdown = MultiSection:AddDropdown("Show_DDMulti", {
+    Text = "Targets", Values = { "Head", "Torso", "Arms", "Legs", "Feet" }, Multi = true, Default = { "Head" },
+    -- Multi: the open list gets a top row with a count and  All | Clear
+})
+MultiSection:AddDropdown("Show_DDSearch", {
+    Text = "Searchable", Values = { "Apple", "Banana", "Cherry", "Grape", "Mango", "Orange" }, Searchable = true, Default = "Apple",
+    -- opening never focuses the search field; click it to type
+})
+MultiSection:AddDropdown("Show_DDBoth", {
+    Text = "Multi + search", Values = { "Red", "Green", "Blue", "Yellow", "Purple" }, Multi = true, Searchable = true, Default = { "Red", "Blue" },
+})
+MultiSection:AddButton({ Text = "Dropdown:SetValue({ Head = true, Legs = true })", Func = function() TargetDropdown:SetValue({ Head = true, Legs = true }) end })
+MultiSection:AddButton({ Text = "Dropdown:SetValues({...})", Func = function() TargetDropdown:SetValues({ "Head", "Neck", "Chest" }) end })
+
+local RowDropdownSection = DropdownTab:AddSection({ Side = 2, Name = "Dropdown in a row", Icon = "layout-dashboard" })
+local LabeledRow = RowDropdownSection:AddRow()
+LabeledRow:AddDropdown("Show_RowLabeled", { Text = "Inline in a row", Values = { "A", "B" }, Default = 1 })
+LabeledRow:AddIconButton({ Icon = "settings" })
+
+-- ---------------------------------------------------------------------------
+-- Tab groups, window API, overlays, notifications
+-- ---------------------------------------------------------------------------
+local GroupBoxA = WindowTab:AddSectionGroup({ Side = 1 })           -- plain outline (default)
+local GroupBoxAPage1 = GroupBoxA:AddTab("Plain", "list")
+GroupBoxAPage1:AddLabel("Segmented tab bar with an accent pill.")
+GroupBoxA:AddTab("Second", "settings"):AddLabel("Second page")
+
+local GroupBoxB = WindowTab:AddSectionGroup({ Side = 1, AccentBorder = true, MaxHeight = 90 })   -- accent border + scrolling pages
+local GroupBoxBPage = GroupBoxB:AddTab("Accent", "key")
+for Index = 1, 6 do
+    GroupBoxBPage:AddLabel("Page row " .. Index)
+end
+GroupBoxB:AddTab("Other", "settings"):AddLabel("Other page")
+GroupBoxB:SetMaxHeight(110)
+
+local WindowApi = WindowTab:AddSection({ Side = 2, Name = "Window API", Subtext = "Title, subtitle, footer, transparency", Icon = "settings", IconStyle = "Tile" })
+local Alignments = { "Left", "Center", "Right" }
+local AlignmentIndex = 2
+WindowApi:AddButton({ Text = "Window:SetTitleAlignment (cycle)", Func = function()
+    AlignmentIndex = AlignmentIndex % #Alignments + 1
+    Window:SetTitleAlignment(Alignments[AlignmentIndex])
+end })
+WindowApi:AddButton({ Text = "Window:SetSubtitleAlignment (cycle)", Func = function()
+    AlignmentIndex = AlignmentIndex % #Alignments + 1
+    Window:SetSubtitleAlignment(Alignments[AlignmentIndex])
+end })
+WindowApi:AddButton({ Text = "Window:SetSubtitle / SetSubtitleSize", Func = function()
+    Window:SetSubtitle("Changed at " .. os.date("%H:%M:%S"))
+    Window:SetSubtitleSize(11)
+end })
+WindowApi:AddButton({ Text = "Window:SetTitleColor / SetSubtitleColor", Func = function()
+    Window:SetTitleColor(Color3.fromRGB(255, 200, 80))
+    Window:SetSubtitleColor(Color3.fromRGB(160, 200, 255))
+    task.delay(2, function()
+        Window:SetTitleColor(nil)
+        Window:SetSubtitleColor(nil)
+    end)
+end })
+WindowApi:AddButton({ Text = "Window:AddFooterItem('Left' / 'Right')", Func = function()
+    Window:AddFooterItem("Left", { Text = "clickable", Callback = function() Library:Notify("Footer item clicked") end })
+    Window:AddFooterItem("Right", "plain text")
+end })
+WindowApi:AddButton({ Text = "Window:ClearFooter()", Func = function() Window:ClearFooter() end })
+WindowApi:AddButton({ Text = "Window:SetFooterLeft / SetFooterRight", Func = function()
+    Window:SetFooterLeft("left text")
+    Window:SetFooterRight("right text")
+end })
+WindowApi:AddSlider("Show_WinTransparency", { Text = "Window:SetTransparency", Min = 0, Max = 85, Default = 30, Rounding = 0, Suffix = "%",
+    Callback = function(Value) Window:SetTransparency(Value / 100) end })
+WindowApi:AddToggle("Show_WinGradient", { Text = "Window:SetGradient", Default = false, Callback = function(Value) Window:SetGradient(Value) end })
+
+local OverlayApi = WindowTab:AddSection({ Side = 2, Name = "Overlays and notifications", Icon = "picture-in-picture-2" })
+OverlayApi:AddButton({ Text = "Library:SetWatermark + SetWatermarkVisibility", Func = function()
+    Library:SetWatermark("Astral | showcase")
+    Library:SetWatermarkVisibility(true)
+end })
+OverlayApi:AddButton({ Text = "Notify (Closable + Callback)", Func = function()
+    Library:Notify({
+        Title = "Closable", Description = "Click the X or wait", Time = 6, Closable = true,
+        Callback = function(Reason) end,
+    })
+end })
+OverlayApi:AddButton({ Text = "Library:UpdateNotificationPositions()", Func = function() Library:UpdateNotificationPositions() end })
+OverlayApi:AddButton({ Text = "Library:CreateIcon / ApplyIcon", Func = function()
+    local Icon = Library:CreateIcon("key", { Size = UDim2.fromOffset(16, 16) })
+    Library:ApplyIcon(Icon, "settings")
+    Icon:Destroy()
+end })
+OverlayApi:AddLabel({ Text = "Overlays (draggable menus, labels, notifications, context menus and popped-out sections) follow the window transparency and gradient.", DoesWrap = true })
+
+-- A custom tab is an empty tab you fill yourself: parent your own GuiObjects to CustomTab.Container.
+-- This one is a small dashboard made of plain Instances. It shows the three things that matter:
+--   1. ZIndex: take the container's (the window uses high values; lower ones are hidden behind it).
+--   2. Theme: Library:AddToRegistry(Instance, { Property = "AccentColor" }) keeps colors and font on the theme.
+--      Backgrounds registered this way also follow the window transparency.
+--   3. Work only while the tab is visible, and lay out from Container.AbsoluteSize / Library.DPIScale.
+local CustomTab = ShowcaseSection:AddCustomTab({ Name = "Dashboard", Icon = "gauge", Description = "Custom tab with your own GUI" })
+do
+    local Players = game:GetService("Players")
+    local Stats = game:GetService("Stats")
+    local TweenService = game:GetService("TweenService")
+    local UserInputService = game:GetService("UserInputService")
+    local LocalPlayer = Players.LocalPlayer
+    local Container = CustomTab.Container
+
+    -- Theme maps a property to a color name of the theme, or to a function that returns the value.
+    local function Make(ClassName, Parent, Properties, Theme)
+        local Object = Instance.new(ClassName)
+        if Object:IsA("GuiObject") then
+            Object.BorderSizePixel = 0
+            Object.ZIndex = Container.ZIndex
+        end
+        for Property, Value in Properties do
+            Object[Property] = Value
+        end
+        if Theme then
+            for Property, Value in Theme do
+                Object[Property] = typeof(Value) == "function" and Value() or Library:GetColor(Value)
+            end
+        end
+        Object.Parent = Parent
+        if Theme then
+            Library:AddToRegistry(Object, Theme)
+        end
+        return Object
+    end
+
+    local function BoldFont()
+        return Library:GetBoldFont()
+    end
+
+    local function Text(Parent, Properties, Bold)
+        local Label = Make("TextLabel", Parent, {
+            BackgroundTransparency = 1,
+            TextSize = 14,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            TextXAlignment = Enum.TextXAlignment.Left,
+        }, { TextColor3 = "FontColor", FontFace = Bold and BoldFont or "Font" })
+        for Property, Value in Properties do
+            Label[Property] = Value
+        end
+        return Label
+    end
+
+    local function Round(Parent, Radius)
+        Make("UICorner", Parent, { CornerRadius = Radius or UDim.new(0, Library.CornerRadius) })
+    end
+
+    local function Card(Parent)
+        local Frame = Make("Frame", Parent, {}, { BackgroundColor3 = function() return Library:GetSectionColor() end })
+        Round(Frame)
+        return Frame
+    end
+
+    local function Icon(Parent, Name, Size, Position)
+        local Image = Library:CreateIcon(Name, {
+            AnchorPoint = Vector2.new(1, 0),
+            Position = Position,
+            Size = UDim2.fromOffset(Size, Size),
+            ZIndex = Container.ZIndex,
+            Parent = Parent,
+        })
+        Image.ImageColor3 = Library.Scheme.AccentColor
+        Library:AddToRegistry(Image, { ImageColor3 = "AccentColor" })
+        return Image
+    end
+
+    local function Headshot(Parent, Player, Size, Position)
+        local Image = Make("ImageLabel", Parent, {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Image = `rbxthumb://type=AvatarHeadShot&id={Player.UserId}&w=150&h=150`,
+            Position = Position,
+            Size = UDim2.fromOffset(Size, Size),
+        }, { BackgroundColor3 = "MainColor" })
+        Round(Image, UDim.new(1, 0))
+        return Image
+    end
+
+    -- Fades a button's fill in on hover
+    local function Hover(Button, Rest, Over)
+        local Info = TweenInfo.new(0.12)
+        Button.BackgroundTransparency = Rest
+        Button.MouseEnter:Connect(function()
+            TweenService:Create(Button, Info, { BackgroundTransparency = Over }):Play()
+        end)
+        Button.MouseLeave:Connect(function()
+            TweenService:Create(Button, Info, { BackgroundTransparency = Rest }):Play()
+        end)
+    end
+
+    local function Copy(Value, What)
+        if setclipboard then
+            setclipboard(Value)
+            Library:Notify({ Title = "Copied", Description = What, Icon = "copy", Time = 2 })
+        else
+            Library:Notify({ Title = "Clipboard not available", Description = Value, Time = 5 })
+        end
+    end
+
+    local Page = Make("ScrollingFrame", Container, {
+        BackgroundTransparency = 1,
+        CanvasSize = UDim2.new(),
+        ScrollBarImageTransparency = 1,
+        ScrollBarThickness = 0,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        Size = UDim2.fromScale(1, 1),
+    })
+
+    -- Hero: greeting on an accent glow, and your own character in 3D -------------
+    local Hour = os.date("*t").hour
+    local Greeting = Hour < 5 and "Good night" or Hour < 12 and "Good morning" or Hour < 18 and "Good afternoon" or "Good evening"
+
+    local Header = Card(Page)
+    local Glow = Make("Frame", Header, { Size = UDim2.fromScale(1, 1) }, { BackgroundColor3 = "AccentColor" })
+    Round(Glow)
+    Make("UIGradient", Glow, {
+        Rotation = 12,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.95),
+            NumberSequenceKeypoint.new(0.45, 0.85),
+            NumberSequenceKeypoint.new(1, 0.3),
+        }),
+    })
+    Text(Header, {
+        Position = UDim2.fromOffset(20, 20),
+        Size = UDim2.new(1, -190, 0, 28),
+        Text = `{Greeting}, {LocalPlayer.DisplayName}`,
+        TextSize = 23,
+    }, true)
+    Text(Header, {
+        Position = UDim2.fromOffset(20, 49),
+        Size = UDim2.new(1, -190, 0, 18),
+        Text = `@{LocalPlayer.Name}, on Roblox for {LocalPlayer.AccountAge} days`,
+        TextTransparency = 0.3,
+    })
+
+    local CopyServer = Make("TextButton", Header, {
+        AutoButtonColor = false,
+        Position = UDim2.fromOffset(20, 82),
+        Size = UDim2.fromOffset(130, 30),
+        Text = "Copy server ID",
+        TextSize = 14,
+    }, { BackgroundColor3 = "FontColor", TextColor3 = "FontColor", FontFace = "Font" })
+    Round(CopyServer, UDim.new(1, 0))
+    Hover(CopyServer, 0.88, 0.78)
+    CopyServer.MouseButton1Click:Connect(function()
+        Copy(game.JobId, "Server ID is on your clipboard.")
+    end)
+
+    -- A copy of the character stands in a ViewportFrame, turns towards the mouse and waves when the tab opens
+    local Stage = Make("ViewportFrame", Header, {
+        Ambient = Color3.fromRGB(190, 190, 200),
+        AnchorPoint = Vector2.new(1, 1),
+        BackgroundTransparency = 1,
+        LightColor = Color3.new(1, 1, 1),
+        LightDirection = Vector3.new(-1, -1, 1),
+        Position = UDim2.new(1, -14, 1, 0),
+        Size = UDim2.new(0, 150, 1, 0),
+    })
+    local StageWorld = Make("WorldModel", Stage, {})
+    local StageCamera = Make("Camera", Stage, { FieldOfView = 30 })
+    Stage.CurrentCamera = StageCamera
+    local Fallback = Headshot(Header, LocalPlayer, 92, UDim2.new(1, -124, 0.5, 0))
+
+    local Avatar, Wave, AvatarYaw = nil, nil, 0
+    local function BuildAvatar(Character)
+        if Avatar then
+            Avatar:Destroy()
+            Avatar, Wave = nil, nil
+        end
+        Fallback.Visible = true
+
+        local Built = pcall(function()
+            local Archivable = Character.Archivable
+            Character.Archivable = true
+            local Clone = Character:Clone()
+            Character.Archivable = Archivable
+
+            for _, Child in Clone:GetDescendants() do
+                if Child:IsA("LuaSourceContainer") or Child:IsA("Sound") or Child:IsA("BillboardGui") or Child:IsA("Tool") then
+                    Child:Destroy()
+                end
+            end
+
+            local Root = Clone:FindFirstChild("HumanoidRootPart")
+            local Head = Clone:FindFirstChild("Head")
+            local Humanoid = Clone:FindFirstChildOfClass("Humanoid")
+            assert(Root and Head and Humanoid, "character is not complete")
+            Humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+            Root.Anchored = true
+            Clone:PivotTo(CFrame.new())
+            Clone.Parent = StageWorld
+
+            local Focus = Vector3.new(0, Head.Position.Y - 0.55, 0)
+            StageCamera.CFrame = CFrame.lookAt(Focus + Vector3.new(0, 0.3, -7.2), Focus)
+            Avatar = Clone
+
+            local Animator = Humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", Humanoid)
+            local IsR15 = Humanoid.RigType == Enum.HumanoidRigType.R15
+            local function Track(R15Id, R6Id)
+                local Animation = Instance.new("Animation")
+                Animation.AnimationId = `rbxassetid://{IsR15 and R15Id or R6Id}`
+                return Animator:LoadAnimation(Animation)
+            end
+            local Idle = Track(507766388, 180435571)
+            Idle.Looped = true
+            Idle:Play()
+            Wave = Track(507770239, 128777973)
+            Wave.Looped = false
+            Wave.Priority = Enum.AnimationPriority.Action
+        end)
+        Fallback.Visible = not (Built and Avatar)
+    end
+
+    task.spawn(function()
+        if LocalPlayer.Character and LocalPlayer:HasAppearanceLoaded() then
+            BuildAvatar(LocalPlayer.Character)
+        end
+    end)
+    Library:GiveSignal(LocalPlayer.CharacterAppearanceLoaded:Connect(BuildAvatar))
+    Container:GetPropertyChangedSignal("Visible"):Connect(function()
+        if Container.Visible and Wave then
+            Wave:Play()
+        end
+    end)
+
+    local function TurnAvatar(Delta)
+        if not Avatar then
+            return
+        end
+        local Middle = Stage.AbsolutePosition.X + Stage.AbsoluteSize.X / 2
+        local Aim = math.clamp((UserInputService:GetMouseLocation().X - Middle) / 500, -1, 1)
+        AvatarYaw += (-Aim * math.rad(55) - AvatarYaw) * math.min(Delta * 8, 1)
+        Avatar:PivotTo(CFrame.Angles(0, AvatarYaw, 0))
+    end
+
+    -- Stat tiles, two of them with a small live graph -------------------------------
+    local SampleTime = 0.5
+    local Tiles = {}
+    local function Tile(Name, IconName, HasGraph)
+        local Frame = Card(Page)
+        Text(Frame, { Position = UDim2.fromOffset(16, 13), Size = UDim2.new(1, -52, 0, 16), Text = Name, TextSize = 13, TextTransparency = 0.4 })
+        Icon(Frame, IconName, 16, UDim2.new(1, -16, 0, 13))
+        table.insert(Tiles, Frame)
+
+        local Value = Text(Frame, {
+            Position = UDim2.fromOffset(16, 38),
+            Size = UDim2.new(1, HasGraph and -88 or -32, 0, 24),
+            Text = "...",
+            TextSize = 19,
+        }, true)
+        if not HasGraph then
+            return Value
+        end
+
+        local Bars, History = {}, {}
+        for Index = 1, 14 do
+            Bars[Index] = Make("Frame", Frame, {
+                AnchorPoint = Vector2.new(0, 1),
+                BackgroundTransparency = 0.85,
+                Position = UDim2.new(1, -72 + (Index - 1) * 4, 1, -15),
+                Size = UDim2.fromOffset(2, 2),
+            }, { BackgroundColor3 = "AccentColor" })
+        end
+        return Value, function(Sample)
+            table.insert(History, Sample)
+            if #History > #Bars then
+                table.remove(History, 1)
+            end
+            local Top = math.max(1, table.unpack(History))
+            for Index, Bar in Bars do
+                local Position = Index - (#Bars - #History) -- the newest sample is on the right
+                local Height = History[Position] and math.max(History[Position] / Top * 24, 2) or 2
+                Bar.BackgroundTransparency = History[Position] and (Position == #History and 0 or 0.5) or 0.85
+                TweenService:Create(Bar, TweenInfo.new(0.2), { Size = UDim2.fromOffset(2, Height) }):Play()
+            end
+        end
+    end
+
+    local FpsValue, PushFps = Tile("Frame rate", "gauge", true)
+    local PingValue, PushPing = Tile("Ping", "wifi", true)
+    local PlayersValue = Tile("Players", "users")
+    local TimeValue = Tile("Time in server", "clock")
+
+    -- Radar: you in the middle, up is where the camera looks ----------------------
+    local Radar = Card(Page)
+    Text(Radar, { Position = UDim2.fromOffset(16, 14), Size = UDim2.new(0.4, -16, 0, 20), Text = "Radar", TextSize = 15 }, true)
+    local RadarInfo = Text(Radar, {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -16, 0, 14),
+        Size = UDim2.new(0.6, -16, 0, 20),
+        Text = "",
+        TextSize = 13,
+        TextTransparency = 0.4,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    })
+    local Disc = Make("Frame", Radar, {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 0.95,
+        Position = UDim2.new(0.5, 0, 0.5, 14),
+        Size = UDim2.new(1, -32, 1, -60),
+    }, { BackgroundColor3 = "AccentColor" })
+    Make("UIAspectRatioConstraint", Disc, {})
+    Round(Disc, UDim.new(1, 0))
+
+    for Ring = 1, 3 do
+        local Circle = Make("Frame", Disc, {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundTransparency = 1,
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(Ring / 3, Ring / 3),
+        })
+        Round(Circle, UDim.new(1, 0))
+        Make("UIStroke", Circle, { Transparency = Ring == 3 and 0.5 or 0.8 }, { Color = "AccentColor" })
+    end
+
+    local Sweep = Make("Frame", Disc, {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.new(1, 0, 0, 2),
+    }, { BackgroundColor3 = "AccentColor" })
+    Make("UIGradient", Sweep, { -- only one half of the line shows, so it looks like a hand
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 1),
+            NumberSequenceKeypoint.new(0.501, 0.9),
+            NumberSequenceKeypoint.new(1, 0.3),
+        }),
+    })
+    local Me = Icon(Disc, "navigation", 16, UDim2.fromScale(0.5, 0.5))
+    Me.AnchorPoint = Vector2.new(0.5, 0.5)
+    Me.Rotation = -45 -- the icon points to the top right by itself
+
+    -- Player list; pointing at a player also marks them on the radar --------------
+    local People = Card(Page)
+    Text(People, { Position = UDim2.fromOffset(16, 14), Size = UDim2.new(1, -32, 0, 20), Text = "In this server", TextSize = 15 }, true)
+    local List = Make("ScrollingFrame", People, {
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        CanvasSize = UDim2.new(),
+        Position = UDim2.fromOffset(8, 44),
+        ScrollBarThickness = 2,
+        Size = UDim2.new(1, -16, 1, -52),
+    }, { ScrollBarImageColor3 = "OutlineColor" })
+    Make("UIListLayout", List, { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder })
+
+    local Entries, Marked = {}, nil
+    local function Mark(Player, Active)
+        if Active then
+            Marked = Player
+        elseif Marked == Player then
+            Marked = nil
+        end
+    end
+
+    local function AddPlayer(Player)
+        if Entries[Player] then
+            return
+        end
+
+        local IsMe = Player == LocalPlayer
+        local Row = Make("TextButton", List, {
+            AutoButtonColor = false,
+            LayoutOrder = IsMe and 0 or 1,
+            Size = UDim2.new(1, 0, 0, 44),
+            Text = "",
+        }, { BackgroundColor3 = "FontColor" })
+        Round(Row, UDim.new(0, Library.CornerRadius / 2))
+        Hover(Row, 1, 0.95)
+        Headshot(Row, Player, 30, UDim2.new(0, 8, 0.5, 0))
+        Text(Row, { Position = UDim2.fromOffset(48, 5), Size = UDim2.new(1, -118, 0, 18), Text = Player.DisplayName })
+        Text(Row, { Position = UDim2.fromOffset(48, 22), Size = UDim2.new(1, -118, 0, 16), Text = `@{Player.Name}`, TextSize = 12, TextTransparency = 0.45 })
+        local Distance = Text(Row, {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -10, 0.5, 0),
+            Size = UDim2.fromOffset(56, 18),
+            Text = IsMe and "You" or "",
+            TextSize = 13,
+            TextTransparency = 0.4,
+            TextXAlignment = Enum.TextXAlignment.Right,
+        })
+        Row.MouseEnter:Connect(function() Mark(Player, true) end)
+        Row.MouseLeave:Connect(function() Mark(Player, false) end)
+        Row.MouseButton1Click:Connect(function()
+            Copy(Player.Name, `Username of {Player.DisplayName} is on your clipboard.`)
+        end)
+
+        local Entry = { Row = Row, Distance = Distance, Studs = nil }
+        if not IsMe then
+            local Blip = Headshot(Disc, Player, 22, UDim2.fromScale(0.5, 0.5))
+            Blip.AnchorPoint = Vector2.new(0.5, 0.5)
+            Blip.Visible = false
+            Make("UIStroke", Blip, { Thickness = 1.5 }, { Color = "AccentColor" })
+            Entry.Scale = Make("UIScale", Blip, {})
+            Entry.Blip = Blip
+            Blip.MouseEnter:Connect(function() Mark(Player, true) end)
+            Blip.MouseLeave:Connect(function() Mark(Player, false) end)
+        end
+        Entries[Player] = Entry
+    end
+
+    for _, Player in Players:GetPlayers() do
+        AddPlayer(Player)
+    end
+    Library:GiveSignal(Players.PlayerAdded:Connect(AddPlayer)) -- GiveSignal: disconnected when the library unloads
+    Library:GiveSignal(Players.PlayerRemoving:Connect(function(Player)
+        local Entry = Entries[Player]
+        if Entry then
+            Mark(Player, false)
+            Entry.Row:Destroy()
+            if Entry.Blip then
+                Entry.Blip:Destroy()
+            end
+            Entries[Player] = nil
+        end
+    end))
+
+    local Ranges = { 100, 250, 500, 1000, 2500, 5000, 10000 }
+    local TargetRange, Range = 250, 250
+    local function DrawRadar(Delta)
+        Sweep.Rotation = (Sweep.Rotation + Delta * 90) % 360
+        Range += (TargetRange - Range) * math.min(Delta * 6, 1)
+
+        local Camera = workspace.CurrentCamera
+        local Look = Camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+        if Look.Magnitude < 0.01 then
+            Look = Camera.CFrame.UpVector * Vector3.new(1, 0, 1) -- looking straight down
+        end
+        Look = Look.Unit
+        local Side = Look:Cross(Vector3.yAxis)
+
+        local Character = LocalPlayer.Character
+        local Origin = Character and Character:GetPivot().Position or Camera.CFrame.Position
+        local Farthest = 0
+        for Player, Entry in Entries do
+            local Blip = Entry.Blip
+            if not Blip then
+                continue
+            end
+
+            local Target = Player.Character
+            Entry.Studs = nil
+            Blip.Visible = Target ~= nil
+            if Target then
+                local Offset = Target:GetPivot().Position - Origin
+                local Point = Vector2.new(Offset:Dot(Side), -Offset:Dot(Look))
+                Entry.Studs = Offset.Magnitude
+                Farthest = math.max(Farthest, Point.Magnitude)
+
+                Point /= Range
+                if Point.Magnitude > 0.92 then
+                    Point = Point.Unit * 0.92
+                end
+                Blip.Position = UDim2.fromScale(0.5 + Point.X / 2, 0.5 + Point.Y / 2)
+                Blip.ImageTransparency = Marked and Marked ~= Player and 0.6 or 0
+                Entry.Scale.Scale += ((Marked == Player and 1.5 or 1) - Entry.Scale.Scale) * math.min(Delta * 14, 1)
+            end
+        end
+
+        TargetRange = Ranges[#Ranges]
+        for _, Step in Ranges do
+            if Farthest <= Step * 0.92 then
+                TargetRange = Step
+                break
+            end
+        end
+
+        local Studs = Marked and Entries[Marked] and Entries[Marked].Studs
+        RadarInfo.Text = Studs and `{Marked.DisplayName}, {math.floor(Studs)} studs away` or `{TargetRange} studs around you`
+    end
+
+    -- Layout: four tiles and two columns, or 2x2 tiles and one column when the window is narrow ----
+    local function Layout()
+        local Size = Container.AbsoluteSize / Library.DPIScale
+        local Width, Gap = Size.X - 4, 12 -- the container already has space on both sides
+        if Width <= 0 then
+            return
+        end
+
+        local Y = 8
+        local function Place(Frame, X, W, H)
+            Frame.Position = UDim2.fromOffset(2 + X, Y)
+            Frame.Size = UDim2.fromOffset(W, H)
+        end
+
+        Place(Header, 0, Width, 128)
+        Y += 128 + Gap
+
+        local Narrow = Width < 540
+        local PerRow = Narrow and 2 or 4
+        local TileWidth = (Width - Gap * (PerRow - 1)) / PerRow
+        for Index, Frame in Tiles do
+            local Column = (Index - 1) % PerRow
+            Place(Frame, Column * (TileWidth + Gap), TileWidth, 76)
+            if Column == PerRow - 1 then
+                Y += 76 + Gap
+            end
+        end
+
+        if Narrow then
+            Place(Radar, 0, Width, 280)
+            Y += 280 + Gap
+            Place(People, 0, Width, 240)
+            Y += 240
+        else
+            local Height = math.max(220, Size.Y - Y - 8)
+            local RadarWidth = math.floor((Width - Gap) / 2)
+            Place(Radar, 0, RadarWidth, Height)
+            Place(People, RadarWidth + Gap, Width - RadarWidth - Gap, Height)
+            Y += Height
+        end
+        Page.CanvasSize = UDim2.fromOffset(0, Y + 8)
+    end
+    Container:GetPropertyChangedSignal("AbsoluteSize"):Connect(Layout)
+    Layout()
+
+    -- Live values: numbers twice a second, radar and avatar every frame, and only while the tab can be seen ----
+    local function FormatTime(Seconds)
+        local Hours, Minutes = Seconds // 3600, Seconds % 3600 // 60
+        return Hours > 0 and string.format("%d h %02d min", Hours, Minutes) or string.format("%d:%02d", Minutes, Seconds % 60)
+    end
+
+    task.spawn(function()
+        while not Library.Unloaded do
+            if not (Container.Visible and Library.Toggled) then
+                task.wait(0.25)
+                continue
+            end
+
+            local Frames, Start = 0, os.clock()
+            repeat
+                local Delta = task.wait()
+                Frames += 1
+                if not Library.Unloaded then
+                    TurnAvatar(Delta)
+                    DrawRadar(Delta)
+                end
+            until Library.Unloaded or os.clock() - Start >= SampleTime
+
+            if Library.Unloaded then
+                break
+            end
+
+            local Fps = math.round(Frames / (os.clock() - Start))
+            PushFps(Fps)
+            FpsValue.Text = `{Fps} FPS`
+            PlayersValue.Text = `{#Players:GetPlayers()} of {Players.MaxPlayers}`
+            TimeValue.Text = FormatTime(time())
+            local HasPing, Ping = pcall(function()
+                return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+            end)
+            PingValue.Text = HasPing and `{math.round(Ping)} ms` or "Unknown"
+            if HasPing then
+                PushPing(Ping)
+            end
+
+            for _, Entry in Entries do
+                if Entry.Blip then
+                    Entry.Distance.Text = Entry.Studs and `{math.floor(Entry.Studs)} st` or "Away"
+                end
+            end
+        end
+    end)
+end
 
 --============================================================================
 -- SETTINGS TAB — UI Scale, Theme Manager, Save Manager
@@ -1736,11 +2754,14 @@ DisplaySection:AddButton({
 -- ThemeManager: color scheme presets + custom color editing.
 ThemeManager:ApplyToTab(SettingsTab)
 
--- SaveManager: save/load/autoload named configs. BuildConfigSection loads
--- the saved config and shows the window automatically once the config is
--- ready. If a config is missing or deleted, it falls back to each
+-- SaveManager: pick or create a config (Global or Per-User). Changes are
+-- saved automatically and the selected config loads on the next launch.
+-- BuildConfigSection loads it and shows the window automatically once the
+-- config is ready. If no config exists one is created, falling back to each
 -- element's own defaults (including KeyPicker DefaultKey/DefaultMode/
 -- DefaultModifiers).
+-- These demo controls change the same settings as the theme section, which already saves them.
+SaveManager:SetIgnoreIndexes({ "Show_WinTransparency", "Show_WinGradient" })
 SaveManager:BuildConfigSection(SettingsTab)
 
 local WindowSection = SettingsTab:AddRightSection("Window", "app-window")
@@ -1765,3 +2786,10 @@ Library:Notify({
     Icon = "circle-check",
     IconColor = Color3.fromRGB(120, 220, 120),
 })
+
+return {
+    Window = Window,
+    Library = Library,
+    SaveManager = SaveManager,
+    ThemeManager = ThemeManager,
+}
