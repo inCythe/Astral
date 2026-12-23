@@ -52,7 +52,7 @@ Getting Started with Astral
 The library is loaded via `loadstring` or by requiring the module directly:
 
 ```lua
-local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua"))()
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua", true))()
 ```
 
 Once loaded, `Library` is also stored in `getgenv().Library` for global access. On re-execution, any existing Astral `ScreenGui` is automatically destroyed or cleanly unloaded before the new instance is created.
@@ -74,7 +74,7 @@ Library.Toggles.MyToggle:SetState(true)
 A comprehensive example demonstrating all UI features, rich text formatting, and advanced functionality is available at `Example.lua` in the repository:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Example.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Example.lua", true))()
 ```
 
 The example includes:
@@ -98,7 +98,7 @@ How to load Astral, its addons, and required dependencies.
 ### Loading the Library
 
 ```lua
-local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua"))()
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/Astral.lua", true))()
 ```
 
 `Library` is also stored in `getgenv().Library` for global access. On re-execution, any existing Astral `ScreenGui` is automatically destroyed or cleanly unloaded before the new instance is created.
@@ -108,8 +108,8 @@ local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCyt
 ### Loading Addons
 
 ```lua
-local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua"))()
-local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua", true))()
+local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua", true))()
 
 SaveManager:SetLibrary(Library)
 ThemeManager:SetLibrary(Library)
@@ -450,7 +450,7 @@ Section:AddToggle("Lanes", {
 | Element | Icon | Subtext | IconStyle "Tile" |
 | --- | --- | --- | --- |
 | Toggle, Checkbox, Label | yes | yes | yes |
-| Input, Slider, Dropdown (inline), Stepper | yes | yes | inline only |
+| Input, Slider, Dropdown (inline), Stepper, MultiToggle | yes | yes | inline only |
 | Table, PriorityList | | yes (title area) | |
 | Section | yes (`Icon` or `IconName`) | yes | yes |
 
@@ -469,7 +469,7 @@ Tab:AddSection({
 
 #### Rows (combining controls on one line)
 
-`Section:AddRow()` returns a row that accepts `AddDropdown`, `AddIconButton`, `AddButton`, `AddInput`, `AddLabel`, `AddStepper`, `AddToggle`, `AddCheckbox` and `AddSlider`. Each item takes `Width` and `Weight`:
+`Section:AddRow()` returns a row that accepts `AddDropdown`, `AddIconButton`, `AddButton`, `AddInput`, `AddLabel`, `AddStepper`, `AddMultiToggle`, `AddToggle`, `AddCheckbox` and `AddSlider`. Each item takes `Width` and `Weight`:
 
 - `Width = "Fill"` (default; items share the free space, `Weight` makes one take more)
 - `Width = "Auto"` (the item's natural width: text width for buttons, labels and toggles, the square for icon buttons)
@@ -525,6 +525,29 @@ The buttons dim at the limits.
 
 ---
 
+#### MultiToggle (pick from a bar of options)
+
+A bar like the tabs of a section group. One option at a time (the pill slides to it), or any number with `Multi = true`.
+
+```lua
+local Speed = Section:AddMultiToggle("Speed", {
+    Text = "Game speed", Subtext = nil, Icon = nil, -- without Text only the bar shows
+    Values = { "1x", "2x", { Name = "3x", Text = "Fast", Icon = "zap" } },
+    Default = "2x",         -- name or index; a list of names with Multi; nil picks the first option
+    Multi = false,          -- true: several options at once
+    AllowNull = false,      -- true: clicking the active option clears it
+    Callback = function(Value) end, -- "2x", or { ["2x"] = true } with Multi
+})
+-- Speed.Value / Speed.Values / Speed:IsSelected("2x")
+-- Speed:SetValue("3x")  (Multi: { "1x", "3x" } or { ["1x"] = true })
+-- Speed:SetValues(list)  keeps the value if it still exists
+-- Speed:SetText  :SetSubtext  :SetDisabled(bool)  :SetVisible(bool)  :OnChanged(fn)  :RunChanged()
+```
+
+Options that do not fit beside each other wrap onto more rows. SaveManager saves the value, and conditional groups can depend on it like on a dropdown.
+
+---
+
 #### Table
 
 Read-only data display with an optional header, zebra rows, selection and sorting. Column widths are measured: a number is pixels, `"Auto"` fits the content, and `"Fill"` columns share what is left by `Weight`. A column's `Align` overrides the table's `Align`.
@@ -536,7 +559,7 @@ local Stats = Section:AddTable("Stats", {
     -- column: string, or { Name, Key, Width = "Fill" | "Auto" | pixels, Weight, Align = "Left" | "Center" | "Right" }
     Rows = { { "Kills", 12, "pvp" }, { "Deaths", 3, { Text = "bad", Color = Color3.new(1, 0.3, 0.3), Icon = "x" } } },
     -- rows are arrays by column order, or tables keyed by a column's Key; a cell can be { Text, Color, Icon }
-    Header = true, Striped = true, RowHeight = 22,
+    Header = true, Striped = true, RowHeight = nil, -- nil: 28 when Selectable, else 22
     Align = "Left",         -- default alignment for every column: "Left" | "Center" | "Right"
     HeaderAlign = nil,      -- header alignment (nil follows each column)
     MaxHeight = 120,        -- taller tables scroll
@@ -562,7 +585,7 @@ local Order = Section:AddPriorityList("RunOrder", {
         { Id = "daily", Name = "Daily Challenge", Value = "Off", Icon = nil, Disabled = false },
         "Challenge",   -- a plain string works too (id = name)
     },
-    ShowIndex = true, ShowValue = true, RowHeight = 34,
+    ShowIndex = true, ShowValue = true, RowHeight = 38,
     Callback = function(Order, MovedId, From, To) end,
 })
 -- Order:GetOrder()  :Move(idOrIndex, toIndex)  :MoveUp(idOrIndex)  :MoveDown(idOrIndex)
@@ -586,6 +609,8 @@ Section:AddDropdown("Mode", {
     Subtext = nil, Icon = nil,
 })
 ```
+
+The list opens below the box across the full width of the section. Inside a Row it starts under the whole row, so the other items of the row stay where they are.
 
 For multi-select and searchable dropdowns, opening the list shows a top row inside the list: the search field on the left (when `Searchable`) and `All | Clear` on the right (when `Multi`). Opening a dropdown never focuses the search; click the field to type. A dropdown with no `Text` is just the box, which is what you want inside a Row.
 
@@ -2891,6 +2916,20 @@ Library:SafeCallback(myFunction, arg1, arg2)
 | 1 | Function to call | function | nil |
 | ... | Arguments to pass | any | nil |
 
+##### AddTapArea
+
+Gives a small icon a larger invisible button, centered on it. Connect clicks and hover to the returned button.
+
+```lua
+local Tap = Library:AddTapArea(Icon, 34, 34) -- width, height
+Tap.MouseButton1Click:Connect(function() end)
+```
+
+##### GetLineWidth and GetTextBlock
+
+`GetLineWidth(text, font, size)` returns the width a single line needs at the current UI scale.
+`GetTextBlock(text, font, size, width)` returns the width and height of a wrapped text; `width` is in interface units (`AbsoluteSize / Library.DPIScale`).
+
 ##### GetTextBounds
 
 ```lua
@@ -2971,7 +3010,7 @@ Automatic configuration persistence for Toggles, Sliders, Dropdowns, and more.
 SaveManager provides automatic configuration persistence: it always keeps an autosave watcher running in the background, so there's no separate "enable autosave" step or debounce configuration -- once you call `BuildConfigSection`, saving and loading are fully hands-off.
 
 ```lua
-local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua", true))()
 
 SaveManager:SetLibrary(Library)
 
@@ -3105,7 +3144,7 @@ SaveManager automatically handles the following element types:
 #### Example Usage
 
 ```lua
-local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/SaveManager.lua", true))()
 SaveManager:SetLibrary(Library)
 SaveManager:IgnoreThemeSettings()
 
@@ -3135,7 +3174,7 @@ Built-in and custom theme management for the Astral color scheme.
 ThemeManager provides comprehensive theme management with 18 built-in themes and support for custom theme creation, saving, and loading.
 
 ```lua
-local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua"))()
+local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua", true))()
 
 ThemeManager:SetLibrary(Library)
 
@@ -3299,7 +3338,7 @@ Themes control the following color fields:
 
 ```lua
 -- Basic setup
-local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua"))()
+local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/inCythe/Astral/refs/heads/main/addons/ThemeManager.lua", true))()
 ThemeManager:SetLibrary(Library)
 
 -- Add theme manager to a tab

@@ -192,6 +192,22 @@ ComboSection:AddStepper("StepUpgrade", {
     ValueTexts = { [5] = "Max", [0] = "Default" },
 })
 
+-- Multi-option toggle: a bar of options, one at a time or several with Multi = true.
+ComboSection:AddMultiToggle("ComboSpeed", {
+    Text = "Game speed",
+    Values = { "1x", "2x", "3x" },
+    Default = "2x",
+    Callback = function(Value) end, -- "2x"
+})
+ComboSection:AddMultiToggle("ComboRewards", {
+    Text = "Collect",
+    Values = { { Name = "Gems", Icon = "gem" }, { Name = "Gold", Icon = "coins" }, { Name = "Items", Icon = "package" } },
+    Default = { "Gems", "Items" },
+    Multi = true,
+    AllowNull = true,
+    Callback = function(Value) end, -- { Gems = true, Items = true }
+})
+
 -- Label and selection box share a line by default. BoxSide = "Left" flips them, Layout = "Stacked" stacks them.
 ComboSection:AddDropdown("ComboDifficulty", { Text = "Difficulty", Values = { "Easy", "Normal", "Hard" }, Default = "Hard" })
 ComboSection:AddDropdown("ComboTargets", {
@@ -1871,6 +1887,16 @@ IconButtonSection:AddButton({ Text = "IconButton:SetVisible(false) for 1s", Func
     task.delay(1, function() Showcased:SetVisible(true) end)
 end })
 
+local MultiToggleSection = RowsTab:AddSection({ Side = 2, Name = "MultiToggle", Icon = "toggle-left" })
+local ShownModes = MultiToggleSection:AddMultiToggle("Show_MultiToggle", { Text = "One option", Subtext = "The pill slides to it", Values = { "Easy", "Normal", "Hard" }, Default = "Normal" })
+MultiToggleSection:AddMultiToggle("Show_MultiToggleWrap", { Text = "Many options wrap onto more rows", Values = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }, Default = { "Monday", "Friday" }, Multi = true, AllowNull = true })
+MultiToggleSection:AddMultiToggle("Show_MultiToggleOff", { Values = { "No title", "Disabled" }, Disabled = true })
+MultiToggleSection:AddButton({ Text = "MultiToggle:SetValue('Hard')", Func = function() ShownModes:SetValue("Hard") end })
+MultiToggleSection:AddButton({ Text = "MultiToggle:SetValues (add / remove Extreme)", Func = function()
+    ShownModes:SetValues(#ShownModes.Values == 3 and { "Easy", "Normal", "Hard", "Extreme" } or { "Easy", "Normal", "Hard" })
+end })
+MultiToggleSection:AddButton({ Text = "MultiToggle:SetDisabled(true / false)", Func = function() ShownModes:SetDisabled(not ShownModes.Disabled) end })
+
 local RowMethodsSection = RowsTab:AddSection({ Side = 2, Name = "Row methods", Icon = "git-branch" })
 RowMethodsSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 200)", Func = function() PresetRow:SetItemWidth(PresetDropdown, 200) end })
 RowMethodsSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 'Fill')", Func = function() PresetRow:SetItemWidth(PresetDropdown, "Fill") end })
@@ -1878,7 +1904,7 @@ RowMethodsSection:AddButton({ Text = "Row:SetVisible(false) for 1s", Func = func
     WidthRow:SetVisible(false)
     task.delay(1, function() WidthRow:SetVisible(true) end)
 end })
-RowMethodsSection:AddLabel({ Text = "Rows accept AddDropdown, AddIconButton, AddButton, AddInput, AddLabel, AddStepper, AddToggle, AddCheckbox and AddSlider.", DoesWrap = true })
+RowMethodsSection:AddLabel({ Text = "Rows accept AddDropdown, AddIconButton, AddButton, AddInput, AddLabel, AddStepper, AddMultiToggle, AddToggle, AddCheckbox and AddSlider.", DoesWrap = true })
 
 -- ---------------------------------------------------------------------------
 -- Icons and subtext on every element
@@ -2291,7 +2317,7 @@ do
         Copy(game.JobId, "Server ID is on your clipboard.")
     end)
 
-    -- A copy of the character stands in a ViewportFrame, turns towards the mouse and waves when the tab opens
+    -- A copy of the character stands in a ViewportFrame, looks at the mouse and waves when the tab opens
     local Stage = Make("ViewportFrame", Header, {
         Ambient = Color3.fromRGB(190, 190, 200),
         AnchorPoint = Vector2.new(1, 1),
@@ -2306,11 +2332,13 @@ do
     Stage.CurrentCamera = StageCamera
     local Fallback = Headshot(Header, LocalPlayer, 92, UDim2.new(1, -124, 0.5, 0))
 
-    local Avatar, Wave, AvatarYaw = nil, nil, 0
+    local Avatar, Wave = nil, nil
+    local Neck, NeckRest = nil, nil
+    local LookYaw, LookPitch = 0, 0
     local function BuildAvatar(Character)
         if Avatar then
             Avatar:Destroy()
-            Avatar, Wave = nil, nil
+            Avatar, Wave, Neck = nil, nil, nil
         end
         Fallback.Visible = true
 
@@ -2338,6 +2366,10 @@ do
             local Focus = Vector3.new(0, Head.Position.Y - 0.55, 0)
             StageCamera.CFrame = CFrame.lookAt(Focus + Vector3.new(0, 0.3, -7.2), Focus)
             Avatar = Clone
+            Neck = Clone:FindFirstChild("Neck", true)
+            Neck = Neck and Neck:IsA("Motor6D") and Neck or nil
+            -- C0 can be turned already (games that point heads at the camera), C1 keeps the straight pose
+            NeckRest = Neck and CFrame.new(Neck.C0.Position) * Neck.C1.Rotation
 
             local Animator = Humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", Humanoid)
             local IsR15 = Humanoid.RigType == Enum.HumanoidRigType.R15
@@ -2372,10 +2404,25 @@ do
         if not Avatar then
             return
         end
-        local Middle = Stage.AbsolutePosition.X + Stage.AbsoluteSize.X / 2
-        local Aim = math.clamp((UserInputService:GetMouseLocation().X - Middle) / 500, -1, 1)
-        AvatarYaw += (-Aim * math.rad(55) - AvatarYaw) * math.min(Delta * 8, 1)
-        Avatar:PivotTo(CFrame.Angles(0, AvatarYaw, 0))
+        -- From the face to the mouse, as if the screen were a window 350 px in front of the character
+        local Face = Stage.AbsolutePosition + Stage.AbsoluteSize * Vector2.new(0.5, 0.35)
+        local Inset = game:GetService("GuiService"):GetGuiInset()
+        local Offset = UserInputService:GetMouseLocation() - Inset - Face
+        local Yaw = math.clamp(math.atan2(Offset.X, 350), -math.rad(75), math.rad(75))
+        local Pitch = math.clamp(-math.atan2(Offset.Y, 350), -math.rad(35), math.rad(35))
+
+        local Step = 1 - math.exp(-10 * Delta) -- the same speed at every frame rate
+        LookYaw += (Yaw - LookYaw) * Step
+        LookPitch += (Pitch - LookPitch) * Step
+
+        -- The body turns part of the way, the head does the rest
+        local BodyYaw = Neck and LookYaw * 0.45 or LookYaw
+        Avatar:PivotTo(CFrame.Angles(0, BodyYaw, 0))
+        if Neck then
+            Neck.C0 = CFrame.new(NeckRest.Position)
+                * CFrame.fromOrientation(LookPitch, LookYaw - BodyYaw, 0)
+                * NeckRest.Rotation
+        end
     end
 
     -- Stat tiles, two of them with a small live graph -------------------------------

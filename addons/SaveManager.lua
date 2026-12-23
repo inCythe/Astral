@@ -131,6 +131,32 @@ do
                 object:SetValue(value)
             end,
         },
+        Stepper = {
+            Save = function(object)
+                return object.Value
+            end,
+            Load = function(object, value)
+                if object.Value == value then
+                    object:RunChanged()
+                    return
+                end
+
+                object:SetValue(value)
+            end,
+        },
+        MultiToggle = {
+            Save = function(object)
+                return object.Value
+            end,
+            Load = function(object, value)
+                if object.Value == value then
+                    object:RunChanged()
+                    return
+                end
+
+                object:SetValue(value)
+            end,
+        },
         ColorPicker = {
             Save = function(object)
                 return { value = object.Value:ToHex(), transparency = object.Transparency }

@@ -647,7 +647,7 @@ local Templates = {
         Rows = {}, --// { { "Cell", "Cell" }, ... }; a cell can also be { Text = "", Color = Color3, Icon = "" }
         Header = true,
         Striped = true,
-        RowHeight = 22,
+        RowHeight = nil, --// default: 28 when rows can be selected, else 22
         Align = "Left", --// default text alignment for every column: "Left" | "Center" | "Right"
         HeaderAlign = nil, --// header alignment; nil follows each column's alignment
         MaxHeight = nil, --// taller tables scroll
@@ -666,7 +666,7 @@ local Templates = {
         Items = {}, --// { "Name" } or { { Id = "a", Name = "Name", Value = "Off", Icon = "", Disabled = false } }
         ShowIndex = true,
         ShowValue = true,
-        RowHeight = 34,
+        RowHeight = 38,
 
         Callback = function() end,
         Changed = function() end,
@@ -704,6 +704,26 @@ local Templates = {
         Format = nil, --// function(Value): string
         ValueWidth = 44,
         Holdable = true, --// hold a button to keep stepping
+
+        Tooltip = nil,
+        DisabledTooltip = nil,
+
+        Callback = function() end,
+        Changed = function() end,
+
+        Disabled = false,
+        Visible = true,
+    },
+    MultiToggle = {
+        Text = nil, --// title above the bar
+        Subtext = nil,
+        Icon = nil,
+        IconColor = nil,
+
+        Values = {}, --// { "Name" } or { { Name = "id", Text = "Shown text", Icon = "" } }
+        Default = nil, --// name or index, a list of names with Multi; the first option when nil
+        Multi = false, --// any number of options at once
+        AllowNull = false, --// may be empty
 
         Tooltip = nil,
         DisabledTooltip = nil,
@@ -2906,8 +2926,8 @@ end
 
 --// Height (px) a piece of subtext needs at the given width. Subtext wraps, so it can be several lines. \\--
 function Library:GetSubtextHeight(Text: string, Width: number): number
-    local _, Height = Library:GetTextBounds(Text, Library:GetThinFont(), 13, math.max(Width, 24))
-    return math.ceil(Height)
+    local _, Height = Library:GetTextBlock(Text, Library:GetThinFont(), 13, Width)
+    return Height
 end
 
 --// Calls Callback now (deferred) and whenever the frame's width changes. \\--
@@ -3453,6 +3473,26 @@ end
 --// Shrinks a one-line text until it fits its label (down to 80% of its size); only then it is cut off.
 --// Labels made with New and TextTruncate get this on their own. Options.Width gives the free width for
 --// labels that size themselves, Options.Watch is the frame that width depends on. \\--
+--// Width one line really takes on screen. Letters are drawn at whole pixel sizes, so under a UI scale a text
+--// can be a little wider than at its normal size. Use this for every box that is sized to its text. \\--
+function Library:GetLineWidth(Text: string, Font: Font, Size: number): number
+    local Scale = math.max(Library.DPIScale or 1, 0.1)
+    local Normal = Library:GetTextBounds(Text, Font, Size, 10000)
+    local Drawn = Library:GetTextBounds(Text, Font, math.max(math.ceil(Size * Scale), 1), 10000) / Scale
+    return math.ceil(math.max(Normal, Drawn)) + 1
+end
+
+--// Size of a wrapped text at the size its letters are drawn. Width is in interface units: divide an
+--// AbsoluteSize by DPIScale first. \\--
+function Library:GetTextBlock(Text: string, Font: Font, Size: number, Width: number): (number, number)
+    local Scale = math.max(Library.DPIScale or 1, 0.1)
+    Width = math.max(Width, 24)
+    local X, Y = Library:GetTextBounds(Text, Font, Size, Width)
+    local DrawnX, DrawnY =
+        Library:GetTextBounds(Text, Font, math.max(math.ceil(Size * Scale), 1), math.max(math.floor(Width * Scale), 1))
+    return math.min(math.ceil(math.max(X, DrawnX / Scale)) + 1, math.ceil(Width)), math.ceil(math.max(Y, DrawnY / Scale))
+end
+
 function Library:FitText(Label: GuiObject, Options: { Width: (() -> number)?, Watch: GuiObject? }?)
     local BaseSize = Label.TextSize
     local GetWidth = Options and Options.Width
@@ -3478,7 +3518,7 @@ function Library:FitText(Label: GuiObject, Options: { Width: (() -> number)?, Wa
             return
         end
 
-        local Needed = Library:GetTextBounds(Label.Text, Label.FontFace, BaseSize, 10000)
+        local Needed = Library:GetLineWidth(Label.Text, Label.FontFace, BaseSize)
         local Smallest = math.min(BaseSize, math.max(11, math.floor(BaseSize * 0.8)))
         local Size = Needed <= Width and BaseSize or math.max(Smallest, math.floor(BaseSize * Width / Needed))
 
@@ -4879,7 +4919,8 @@ function Library:AddDraggableButton(Text: string, Func, ExcludeScaling: boolean?
     Table.Button = Button
 
     function Table:SetText(Text: string)
-        local X, Y = Library:GetTextBounds(Text, Library.Scheme.Font, 16)
+        local _, Y = Library:GetTextBounds(Text, Library.Scheme.Font, 16)
+        local X = Library:GetLineWidth(Text, Library.Scheme.Font, 16)
 
         Button.Text = Text
         Button.Size = UDim2.fromOffset(X + 24, Y + 12)
@@ -5197,8 +5238,8 @@ function Library:AddDraggableMenu(Name: string, Width: number?)
 
     local FrontGeneration: number? = nil
 
-    local ControlsWidth = 62
-    local TitleTextWidth = select(1, Library:GetTextBounds(Name, Library.Scheme.Font, 15))
+    local ControlsWidth = 76
+    local TitleTextWidth = Library:GetLineWidth(Name, Library.Scheme.Font, 15)
     local ResolvedWidth = math.max(MenuWidth, math.ceil(TitleTextWidth) + 12 + ControlsWidth)
 
     local MaxWidth = 480
@@ -5236,7 +5277,7 @@ function Library:AddDraggableMenu(Name: string, Width: number?)
 
     local LabelHolder = New("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 34),
+        Size = UDim2.new(1, 0, 0, 38),
         LayoutOrder = 1,
         ZIndex = ChromeZIndex,
         Parent = Holder,
@@ -5261,7 +5302,7 @@ function Library:AddDraggableMenu(Name: string, Width: number?)
         AnchorPoint = Vector2.new(1, 0.5),
         BackgroundTransparency = 1,
         Position = UDim2.new(1, -8, 0.5, 0),
-        Size = UDim2.fromOffset(46, 20),
+        Size = UDim2.fromOffset(62, 28),
         Parent = LabelHolder,
     })
     New("UIListLayout", {
@@ -5275,7 +5316,7 @@ function Library:AddDraggableMenu(Name: string, Width: number?)
     local function MakeTitleBarButton(IconName: string)
         local Btn = New("TextButton", {
             BackgroundColor3 = "MainColor",
-            Size = UDim2.fromOffset(20, 20),
+            Size = UDim2.fromOffset(28, 28),
             Text = "",
             Parent = ControlsHolder,
         })
@@ -5287,7 +5328,7 @@ function Library:AddDraggableMenu(Name: string, Width: number?)
             ImageColor3 = "FontColor",
             ImageTransparency = 0.35,
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(11, 11),
+            Size = UDim2.fromOffset(14, 14),
             Parent = Btn,
         })
 
@@ -5312,7 +5353,7 @@ function Library:AddDraggableMenu(Name: string, Width: number?)
     end)
 
     local Separator = Library:MakeLine(LabelHolder, {
-        Position = UDim2.fromOffset(0, 33),
+        Position = UDim2.fromOffset(0, 37),
         Size = UDim2.new(1, 0, 0, 1),
     })
 
@@ -5457,6 +5498,77 @@ function Library:AddLongPressAsRightClick(GuiObject: GuiObject, Func: () -> ())
             Func()
         end
     end))
+end
+
+--// ---- Touch: small icons keep their look, but react in an area a finger can hit. Connect clicks and hover to
+--// the returned button instead of the icon. \\--
+function Library:AddTapArea(Icon: GuiObject, Width: number, Height: number): TextButton
+    return New("TextButton", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(Width, Height),
+        Text = "",
+        ZIndex = Icon.ZIndex + 1,
+        Parent = Icon,
+    })
+end
+
+--// Key pickers, color swatches and gears of a toggle or label sit in one list at the right end of its text.
+--// The label's right padding is exactly as wide as the list, so the text never runs below the buttons. \\--
+function Library:GetAddonHolder(ParentObj: any): Frame
+    if ParentObj.AddonHolder then
+        return ParentObj.AddonHolder
+    end
+
+    local TextLabel = ParentObj.TextLabel
+    if ParentObj.PrepareAddonRow then
+        ParentObj.PrepareAddonRow()
+    end
+
+    local Padding = New("UIPadding", { Parent = TextLabel })
+    local Holder = New("Frame", {
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundTransparency = 1,
+        Position = UDim2.fromScale(1, 0.5),
+        Size = UDim2.fromScale(0, 1),
+        Parent = TextLabel,
+    })
+    local Layout = New("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        HorizontalAlignment = Enum.HorizontalAlignment.Right,
+        Padding = UDim.new(0, 6),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Parent = Holder,
+    })
+    ParentObj.AddonHolder = Holder
+
+    local function Update()
+        local Content = Layout.AbsoluteContentSize.X / Library.DPIScale
+        local Width = Content > 0 and math.ceil(Content) + 8 or 0
+        if Padding.PaddingRight.Offset ~= Width then
+            Padding.PaddingRight = UDim.new(0, Width)
+            Holder.Size = UDim2.new(0, Width, 1, 0)
+            if ParentObj.OnAddonWidth then
+                ParentObj.OnAddonWidth(Width)
+            end
+        end
+    end
+    Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(Update)
+
+    --// With a subtext the label is only the upper line; the buttons are centered on the whole row. \\--
+    local Row = TextLabel.Parent
+    if ParentObj.OnAddonWidth and Row:IsA("GuiObject") then
+        local function Center()
+            local Middle = Row.Size.Y.Offset / 2 - TextLabel.Position.Y.Offset - TextLabel.Size.Y.Offset / 2
+            Holder.Position = UDim2.new(1, 0, 0.5, Middle)
+        end
+        Row:GetPropertyChangedSignal("Size"):Connect(Center)
+        Center()
+    end
+
+    return Holder
 end
 
 local CurrentMenu
@@ -5738,7 +5850,7 @@ TooltipLabel:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
         return
     end
 
-    local X, _ = Library:GetTextBounds(
+    local X, _ = Library:GetTextBlock(
         TooltipLabel.Text,
         TooltipLabel.FontFace,
         TooltipLabel.TextSize,
@@ -6182,10 +6294,10 @@ do
             AnchorPoint = Vector2.new(1, 0.5),
             BackgroundColor3 = "MainColor",
             Position = UDim2.new(1, -PickerGapTrim, 0.5, 0),
-            Size = UDim2.fromOffset(20, 20),
+            Size = UDim2.fromOffset(32, 26),
             Text = KeyPicker.Value,
             TextSize = 14,
-            Parent = ToggleLabel,
+            Parent = Library:GetAddonHolder(ParentObj),
         })
 
         New("UIStroke", {
@@ -6225,7 +6337,7 @@ do
             local Holder = New("TextButton", {
                 AutomaticSize = Enum.AutomaticSize.X,
                 BackgroundTransparency = 1,
-                Size = UDim2.new(0, 0, 0, 16),
+                Size = UDim2.new(0, 0, 0, 24),
                 Text = "",
                 Visible = not Info.NoUI,
                 Parent = Library.KeybindContainer,
@@ -6324,7 +6436,7 @@ do
             local Button = New("TextButton", {
                 BackgroundColor3 = "MainColor",
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 21),
+                Size = UDim2.new(1, 0, 0, 28),
                 Text = Mode,
                 TextSize = 15,
                 TextTransparency = 0.5,
@@ -6371,14 +6483,9 @@ do
                 return
             end
 
-            local X, Y = Library:GetTextBounds(
-                PickerText or KeyPicker.DisplayValue,
-                Picker.FontFace,
-                Picker.TextSize,
-                ToggleLabel.AbsoluteSize.X
-            )
+            local X = Library:GetLineWidth(PickerText or KeyPicker.DisplayValue, Picker.FontFace, Picker.TextSize)
             Picker.Text = PickerText or KeyPicker.DisplayValue
-            Picker.Size = UDim2.fromOffset((X + 9), (Y + 4))
+            Picker.Size = UDim2.fromOffset(math.max(X + 14, 32), 26)
         end
 
         function KeyPicker:Update()
@@ -6564,7 +6671,7 @@ do
             SetPickingState(true)
 
             Picker.Text = "..."
-            Picker.Size = UDim2.fromOffset(29, 18)
+            Picker.Size = UDim2.fromOffset(32, 26)
 
             local Input
             local ActiveModifiers = {}
@@ -6618,7 +6725,7 @@ do
                 task.wait()
 
                 Picker.Text = "..."
-                Picker.Size = UDim2.fromOffset(29, 18)
+                Picker.Size = UDim2.fromOffset(32, 26)
 
                 if GetInput() then
                     SetPickingState(false)
@@ -6811,9 +6918,9 @@ do
             BackgroundColor3 = ColorPicker.Value,
             ClipsDescendants = true,
             Position = UDim2.new(1, -SwatchGapTrim, 0.5, 0),
-            Size = UDim2.fromOffset(18, 18),
+            Size = UDim2.fromOffset(32, 24),
             Text = "",
-            Parent = ToggleLabel,
+            Parent = Library:GetAddonHolder(ParentObj),
         })
 
         table.insert(
@@ -7192,7 +7299,7 @@ do
             local function CreateButton(Text, Func)
                 local Button = New("TextButton", {
                     BackgroundTransparency = 1,
-                    Size = UDim2.new(1, 0, 0, 21),
+                    Size = UDim2.new(1, 0, 0, 28),
                     Text = Text,
                     TextSize = 15,
                     Parent = ContextMenu.Menu,
@@ -7460,7 +7567,7 @@ do
         Info = typeof(Info) == "table" and Info or {}
 
         local OwnerSection = ParentObj.Section
-        local PanelParent = ParentObj.Container
+        local PanelParent = OwnerSection and OwnerSection.Unfold or ParentObj.Container
         assert(OwnerSection and PanelParent, "AddSettings is not supported on this element")
 
         local Settings = {
@@ -7480,7 +7587,7 @@ do
 
         local Gear = New("TextButton", {
             BackgroundColor3 = "MainColor",
-            Size = UDim2.fromOffset(22, 22),
+            Size = UDim2.fromOffset(28, 26), --// not taller than a toggle row
             Text = "",
             --// It gets its parent later, so it cannot inherit the layer. \\--
             ZIndex = PanelParent.ZIndex,
@@ -7542,14 +7649,13 @@ do
             Gear.Size = UDim2.fromOffset(30, 30)
             Gear.Parent = ParentObj.TopRow
         else
-            Gear.AnchorPoint = Vector2.new(1, 0.5)
-            Gear.Position = UDim2.new(1, -4, 0.5, 0) -- was missing → gear sat off-screen
-            Gear.Parent = ParentObj.TextLabel
+            Gear.Parent = Library:GetAddonHolder(ParentObj)
         end
 
         local Panel = New("Frame", {
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundColor3 = "BackgroundColor",
+            LayoutOrder = OwnerSection.Unfold and 4 or 0,
             Size = UDim2.new(1, 0, 0, 0),
             Visible = false,
             Parent = PanelParent,
@@ -7761,7 +7867,7 @@ do
                 Parent = InnerHolder,
             })
 
-            local X, _ = Library:GetTextBounds(Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X)
+            local X = Library:GetLineWidth(Text, TextLabel.FontFace, TextLabel.TextSize)
             local SizeX = X // 2 + 10
 
             New("Frame", {
@@ -7907,15 +8013,20 @@ do
                     Parent = Wrapper,
                 })
 
+                local AddonWidth = 0
                 local function UpdateSubtextHeight()
-                    local Width = (Wrapper.AbsoluteSize.X / Library.DPIScale) - DecorOffset
+                    local Width = (Wrapper.AbsoluteSize.X / Library.DPIScale) - DecorOffset - AddonWidth
                     local SubHeight = Library:GetSubtextHeight(SubtextLabel.Text, Width)
-                    SubtextLabel.Size = UDim2.new(1, -DecorOffset, 0, SubHeight)
+                    SubtextLabel.Size = UDim2.new(1, -DecorOffset - AddonWidth, 0, SubHeight)
                     Wrapper.Size = UDim2.new(1, 0, 0, math.max(MinRow, 16 + SubHeight))
                     Section:Resize()
                 end
                 Library:BindWidth(Wrapper, UpdateSubtextHeight)
                 Label.UpdateSubtextHeight = UpdateSubtextHeight
+                function Label.OnAddonWidth(NewWidth: number)
+                    AddonWidth = NewWidth
+                    UpdateSubtextHeight()
+                end
             end
         end
 
@@ -7952,7 +8063,7 @@ do
 
             task.spawn(function()
                 local _, Y =
-                    Library:GetTextBounds(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X)
+                    Library:GetTextBlock(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X / Library.DPIScale)
                 TextLabel.Size = UDim2.new(1, 0, 0, Y + 4)
 
                 Section:Resize()
@@ -7966,7 +8077,7 @@ do
 
                 if Label.DoesWrap then
                     local _, Y =
-                        Library:GetTextBounds(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X)
+                        Library:GetTextBlock(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X / Library.DPIScale)
                     TextLabel.Size = UDim2.new(1, 0, 0, Y + 4)
                 end
 
@@ -7977,7 +8088,7 @@ do
         if Label.DoesWrap then
             task.spawn(function()
                 local _, Y =
-                    Library:GetTextBounds(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X)
+                    Library:GetTextBlock(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X / Library.DPIScale)
                 TextLabel.Size = UDim2.new(1, 0, 0, Y + 4)
 
                 local Last = TextLabel.AbsoluteSize
@@ -7987,7 +8098,7 @@ do
                     end
 
                     local _, Y =
-                        Library:GetTextBounds(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X)
+                        Library:GetTextBlock(Label.Text, TextLabel.FontFace, TextLabel.TextSize, TextLabel.AbsoluteSize.X / Library.DPIScale)
                     TextLabel.Size = UDim2.new(1, 0, 0, Y + 4)
 
                     Last = TextLabel.AbsoluteSize
@@ -7995,12 +8106,17 @@ do
                 end)
             end)
         else
-            New("UIListLayout", {
-                FillDirection = Enum.FillDirection.Horizontal,
-                HorizontalAlignment = Enum.HorizontalAlignment.Right,
-                Padding = UDim.new(0, 6),
-                Parent = TextLabel,
-            })
+            --// Runs when the first key picker, swatch or gear is added: the row gets as tall as they are. \\--
+            function Label.PrepareAddonRow()
+                if not HasSubtext then
+                    RowHeight = math.max(RowHeight, 26)
+                    TextLabel.Size = UDim2.new(1, -DecorOffset, 0, RowHeight)
+                    if Wrapper then
+                        Wrapper.Size = UDim2.new(1, 0, 0, RowHeight)
+                    end
+                    Section:Resize()
+                end
+            end
         end
 
         Section:Resize()
@@ -8659,7 +8775,7 @@ do
         local DecorIcon = Info.Icon
         local DecorTile = Info.IconStyle == "Tile"
         local HasSubtext = typeof(Info.Subtext) == "string" and Info.Subtext ~= ""
-        local MinRow = (DecorIcon and DecorTile) and (HasSubtext and 34 or 26) or 22
+        local MinRow = (DecorIcon and DecorTile) and (HasSubtext and 34 or 28) or 26 --// tall enough for a finger and for a key picker or swatch
         local IconSize = DecorTile and (HasSubtext and 32 or 24) or 16
         local DecorOffset = DecorIcon and (IconSize + (DecorTile and 10 or 6)) or 0
 
@@ -8715,16 +8831,16 @@ do
         local Visual: GuiObject
         local DisplayImpl: (Toggle: any) -> ()
 
-        local TextOffset, TextRightPad = 0, 0
+        local TextOffset, TextRightPad, AddonWidth = 0, 0, 0
 
         --// Title on top, subtext tight underneath (wrapping onto more lines when needed). \\--
         local function UpdateRowHeight()
-            local Width = (Button.AbsoluteSize.X / Library.DPIScale) - (TextOffset + TextRightPad)
+            local Width = (Button.AbsoluteSize.X / Library.DPIScale) - (TextOffset + TextRightPad + AddonWidth)
 
             if HasSubtext then
                 local SubHeight = Library:GetSubtextHeight(SubtextLabel.Text, Width)
                 SubtextLabel.Position = UDim2.fromOffset(TextOffset, 18)
-                SubtextLabel.Size = UDim2.new(1, -(TextOffset + TextRightPad), 0, SubHeight)
+                SubtextLabel.Size = UDim2.new(1, -(TextOffset + TextRightPad + AddonWidth), 0, SubHeight)
                 Label.Position = UDim2.fromOffset(TextOffset, 0)
                 Label.Size = UDim2.new(1, -(TextOffset + TextRightPad), 0, 18)
 
@@ -8752,6 +8868,10 @@ do
         end
 
         if HasSubtext then
+            function Toggle.OnAddonWidth(NewWidth: number)
+                AddonWidth = NewWidth
+                UpdateRowHeight()
+            end
             Library:BindWidth(Button, UpdateRowHeight)
         end
 
@@ -9247,10 +9367,11 @@ do
 
         local IsValueBoxStyle = Slider.Editable and Slider.EditableStyle == "ValueBox"
 
-        local ValueBoxHeight = 24
-        local TopRowHeight = IsValueBoxStyle and ValueBoxHeight or 20
-        local VerticalGap = 4
-        local BarHeight = Info.Compact and 26 or 16 --// the whole height takes clicks, the track is thinner
+        local ValueBoxHeight = 28
+        local TopRowHeight = Slider.Editable and ValueBoxHeight or 20
+        local ChipHeight = (Slider.Editable and not IsValueBoxStyle) and ValueBoxHeight or 20
+        local VerticalGap = 0 --// the bar's empty upper part is the gap
+        local BarHeight = Info.Compact and 28 or 26 --// the whole height takes clicks, the track is thinner
 
         local HasSubtext = typeof(Info.Subtext) == "string" and Info.Subtext ~= "" and not Info.Compact
         local IconOffset = (Info.Icon and not Info.Compact) and 22 or 0
@@ -9385,12 +9506,12 @@ do
                 BackgroundColor3 = "FontColor",
                 BackgroundTransparency = 0.91,
                 Position = UDim2.new(1, InlineValueBox and -64 or 0, 0, TopRowHeight / 2),
-                Size = UDim2.fromOffset(0, 20),
+                Size = UDim2.fromOffset(0, ChipHeight),
                 --// The value box already shows the number; the chip only adds a custom format. \\--
                 Visible = InlineValueBox == nil or Info.FormatDisplayValue ~= nil,
                 Parent = Holder,
             })
-            New("UISizeConstraint", { MinSize = Vector2.new(34, 20), Parent = Chip })
+            New("UISizeConstraint", { MinSize = Vector2.new(34, ChipHeight), Parent = Chip })
             table.insert(
                 Library.Corners,
                 New("UICorner", {
@@ -9426,7 +9547,7 @@ do
         if not Info.Compact then
             New("UIPadding", {
                 PaddingLeft = UDim.new(0, 8),
-                PaddingRight = UDim.new(0, HasEditIcon and 24 or 8),
+                PaddingRight = UDim.new(0, HasEditIcon and 30 or 8),
                 Parent = DisplayLabel,
             })
         end
@@ -9508,8 +9629,8 @@ do
                 ImageRectOffset = EditIcon and EditIcon.ImageRectOffset or Vector2.zero,
                 ImageRectSize = EditIcon and EditIcon.ImageRectSize or Vector2.zero,
                 ImageTransparency = 0.4,
-                Position = UDim2.new(1, -7, 0.5, 0),
-                Size = UDim2.fromOffset(12, 12),
+                Position = UDim2.new(1, -8, 0.5, 0),
+                Size = UDim2.fromOffset(14, 14),
                 ZIndex = Bar.ZIndex + 2,
                 Parent = Chip,
             })
@@ -9904,7 +10025,10 @@ do
                 EditButton.Visible = true
             end
 
-            EditButton.MouseButton1Click:Connect(EnterEditMode)
+            local ChipTap = Library:AddTapArea(Chip, 0, 0) --// the whole chip opens the box, not only the pencil
+            ChipTap.Size = UDim2.fromScale(1, 1)
+            ChipTap.ZIndex = EditButton.ZIndex + 1
+            ChipTap.MouseButton1Click:Connect(EnterEditMode)
 
             ValueBox.FocusLost:Connect(function(Enter)
                 ExitEditMode(Enter)
@@ -10035,7 +10159,7 @@ do
                 return Info.Size
             end
 
-            local TextWidth = Library:GetTextBounds(TextLabel.Text, TextLabel.FontFace, TextLabel.TextSize, 400)
+            local TextWidth = Library:GetLineWidth(TextLabel.Text, TextLabel.FontFace, TextLabel.TextSize)
             return math.ceil(TextWidth) + Info.IconSize + 6 + 20
         end
 
@@ -10140,12 +10264,25 @@ do
         local Container = Section.Container
         local Gap = Info.Gap or 6
 
+        --// The items sit in RowFrame. What unfolds from them (dropdown lists, settings) goes below it into
+        --// Outer, so opening something never moves the neighbors. \\--
+        local Outer = New("Frame", {
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 0),
+            Visible = Info.Visible ~= false,
+            Parent = Container,
+        })
+        New("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = Outer,
+        })
         local RowFrame = New("Frame", {
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
+            LayoutOrder = 1,
             Size = UDim2.new(1, 0, 0, Info.Height or 30),
-            Visible = Info.Visible ~= false,
-            Parent = Container,
+            Parent = Outer,
         })
         New("UIListLayout", {
             FillDirection = Enum.FillDirection.Horizontal,
@@ -10157,7 +10294,8 @@ do
 
         local Row = {
             Container = RowFrame,
-            Holder = RowFrame,
+            Holder = Outer,
+            Unfold = Outer,
             Section = Section,
 
             Items = {},
@@ -10174,7 +10312,7 @@ do
 
         function Row:SetVisible(Visible: boolean)
             Row.Visible = Visible
-            RowFrame.Visible = Visible
+            Outer.Visible = Visible
             Section:Resize()
         end
 
@@ -10189,7 +10327,7 @@ do
                 return nil
             end
 
-            local Width = Library:GetTextBounds(Text, Library.Scheme.Font, 15, 400)
+            local Width = Library:GetLineWidth(Text, Library.Scheme.Font, 15)
             if Element.Type == "Button" or Element.Type == "SubButton" then
                 return math.ceil(Width) + 24
             elseif Element.Type == "Label" then
@@ -10267,7 +10405,7 @@ do
         end
 
         local WidthDefaults = { IconButton = "Auto" }
-        for _, Name in { "AddDropdown", "AddIconButton", "AddButton", "AddInput", "AddLabel", "AddStepper", "AddToggle", "AddCheckbox", "AddSlider" } do
+        for _, Name in { "AddDropdown", "AddIconButton", "AddButton", "AddInput", "AddLabel", "AddStepper", "AddMultiToggle", "AddToggle", "AddCheckbox", "AddSlider" } do
             local Add = Funcs[Name]
             if Add then
                 Row[Name] = function(self, ...)
@@ -10662,6 +10800,515 @@ do
         return Stepper
     end
 
+    --// Segmented bar like the tabs of a section group: one option (the accent pill slides to it) or, with
+    --// Multi, any number of them. Options that do not fit beside each other wrap onto more rows. \\--
+    function Funcs:AddMultiToggle(Idx, Info)
+        Info = Library:Validate(Info, Templates.MultiToggle)
+
+        local Section = self
+        local Container = Section.Container
+
+        local MultiToggle = {
+            Text = Info.Text,
+            Value = nil,
+            Values = {}, --// names in order
+            Multi = Info.Multi,
+            AllowNull = Info.AllowNull,
+
+            Tooltip = Info.Tooltip,
+            DisabledTooltip = Info.DisabledTooltip,
+            TooltipTable = nil,
+
+            Callback = Info.Callback,
+            Changed = Info.Changed,
+
+            Disabled = Info.Disabled,
+            Visible = Info.Visible,
+
+            Type = "MultiToggle",
+        }
+
+        local HasTitle = typeof(Info.Text) == "string" and Info.Text ~= ""
+        local HasSubtext = typeof(Info.Subtext) == "string" and Info.Subtext ~= ""
+        local ButtonHeight, Gap = 28, 3
+
+        local Holder = New("Frame", {
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 0),
+            Visible = MultiToggle.Visible,
+            Parent = Container,
+        })
+        New("UIListLayout", {
+            Padding = UDim.new(0, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = Holder,
+        })
+
+        local Label, SubtextLabel
+        if HasTitle or HasSubtext then
+            local IconOffset = Info.Icon and 22 or 0
+            local Header = New("Frame", {
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                Size = UDim2.fromScale(1, 0),
+                Parent = Holder,
+            })
+            if Info.Icon then
+                local IconTile = Library:CreateIconTile(Header, Info.Icon, { Size = 16, IconColor = Info.IconColor })
+                IconTile.AnchorPoint = Vector2.new(0, 0.5)
+                IconTile.Position = UDim2.fromScale(0, 0.5)
+            end
+
+            local TextStack = New("Frame", {
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                Position = UDim2.fromOffset(IconOffset, 0),
+                Size = UDim2.new(1, -IconOffset, 0, 0),
+                Parent = Header,
+            })
+            New("UIListLayout", {
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = TextStack,
+            })
+            if HasTitle then
+                Label = New("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 18),
+                    Text = Info.Text,
+                    TextSize = 15,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = TextStack,
+                })
+            end
+            if HasSubtext then
+                SubtextLabel = Library:CreateSubtext(TextStack, Info.Subtext, { LayoutOrder = 1 })
+            end
+        end
+
+        local Bar = New("Frame", {
+            BackgroundColor3 = "MainColor",
+            LayoutOrder = 1,
+            Size = UDim2.new(1, 0, 0, ButtonHeight + Gap * 2),
+            Parent = Holder,
+        })
+        table.insert(
+            Library.Corners,
+            New("UICorner", {
+                CornerRadius = UDim.new(0, Library.CornerRadius / 2),
+                Parent = Bar,
+            })
+        )
+        New("UIStroke", {
+            Color = "OutlineColor",
+            Parent = Bar,
+        })
+
+        local function MakePill(Parent: GuiObject, Properties: { [string]: any })
+            Properties.BackgroundColor3 = Color3.new(1, 1, 1)
+            Properties.Parent = Parent
+            local Pill = New("Frame", Properties)
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = UDim.new(0, Library.CornerRadius / 2),
+                    Parent = Pill,
+                })
+            )
+            Library:ApplyAccentGradient(Pill, 0)
+            return Pill
+        end
+
+        local Marker, MarkerPill
+        if not MultiToggle.Multi then
+            MarkerPill = MakePill(Bar, {})
+            Marker = Library:CreateMarker(MarkerPill, Bar, false)
+        end
+
+        local ButtonLayer = New("Frame", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(Gap, Gap),
+            Size = UDim2.new(1, -Gap * 2, 1, -Gap * 2),
+            ZIndex = Bar.ZIndex + 1,
+            Parent = Bar,
+        })
+
+        local Segments = {} --// { Name, Text, Button, Pill, Label, Icon, Tinted, Hovered }
+
+        local function IsActive(Name: string): boolean
+            if MultiToggle.Multi then
+                return MultiToggle.Value[Name] == true
+            end
+            return MultiToggle.Value == Name
+        end
+
+        --// Equal columns, as many as the longest option allows. \\--
+        local function Layout()
+            local Count = #Segments
+            if Library.Unloaded or Count == 0 then
+                return
+            end
+
+            local Widest = 0
+            for _, Segment in Segments do
+                local Width = Library:GetLineWidth(Segment.Text, Library.Scheme.Font, 15) + 16
+                Widest = math.max(Widest, Width + (Segment.Icon and 24 or 0))
+            end
+
+            local Available = ButtonLayer.AbsoluteSize.X / Library.DPIScale
+            local Fitting = math.clamp(math.floor((Available + Gap) / (Widest + Gap)), 1, Count)
+            local Rows = math.ceil(Count / Fitting)
+            local Columns = math.ceil(Count / Rows)
+
+            for Index, Segment in Segments do
+                local Column, Row = (Index - 1) % Columns, (Index - 1) // Columns
+                --// The last row stretches over the full width. \\--
+                local InRow = Row == Rows - 1 and Count - Row * Columns or Columns
+                Segment.Button.Position =
+                    UDim2.new(Column / InRow, math.round(Column * Gap / InRow), 0, Row * (ButtonHeight + Gap))
+                Segment.Button.Size = UDim2.new(1 / InRow, -math.round((InRow - 1) * Gap / InRow), 0, ButtonHeight)
+            end
+
+            local Height = Rows * (ButtonHeight + Gap) + Gap
+            if Bar.Size.Y.Offset ~= Height then
+                Bar.Size = UDim2.new(1, 0, 0, Height)
+                Section:Resize()
+            end
+        end
+
+        function MultiToggle:Display()
+            if Library.Unloaded then
+                return
+            end
+
+            local Disabled = MultiToggle.Disabled
+            local Target
+            for _, Segment in Segments do
+                local Active = IsActive(Segment.Name)
+                local Color = Active and function()
+                    return Library:GetOnAccentColor()
+                end or "FontColor"
+                local ColorValue = Active and Library:GetOnAccentColor() or Library:GetColor("FontColor")
+                local Transparency = Disabled and (Active and 0.4 or 0.8)
+                    or (Active and 0 or (Segment.Hovered and 0.2 or 0.5))
+
+                Segment.Button.Active = not Disabled
+                Library:AddToRegistry(Segment.Label, { TextColor3 = Color })
+                TweenService:Create(Segment.Label, Library.TweenInfo, {
+                    TextColor3 = ColorValue,
+                    TextTransparency = Transparency,
+                }):Play()
+                if Segment.Icon then
+                    local Goal = { ImageTransparency = Transparency }
+                    if Segment.Tinted then
+                        Library:AddToRegistry(Segment.Icon, { ImageColor3 = Color })
+                        Goal.ImageColor3 = ColorValue
+                    end
+                    TweenService:Create(Segment.Icon, Library.TweenInfo, Goal):Play()
+                end
+                if Segment.Pill then
+                    TweenService:Create(Segment.Pill, Library.TweenInfo, {
+                        BackgroundTransparency = Active and (Disabled and 0.6 or 0) or 1,
+                    }):Play()
+                elseif Active then
+                    Target = Segment.Button
+                end
+            end
+
+            if Marker then
+                MarkerPill.BackgroundTransparency = Disabled and 0.6 or 0
+                Marker.MoveTo(Target)
+            end
+            if Label then
+                Label.TextTransparency = Disabled and 0.8 or 0
+            end
+        end
+
+        function MultiToggle:UpdateColors()
+            MultiToggle:Display()
+        end
+
+        function MultiToggle:OnChanged(Func)
+            MultiToggle.Changed = Func
+        end
+
+        function MultiToggle:RunChanged()
+            if MultiToggle.Disabled then
+                return
+            end
+
+            Library:SafeCallback(MultiToggle.Callback, MultiToggle.Value)
+            Library:SafeCallback(MultiToggle.Changed, MultiToggle.Value)
+        end
+
+        --// Turns any accepted input into a valid value. The second result is false for an unknown option. \\--
+        local function Normalize(Value: any): (any, boolean)
+            if MultiToggle.Multi then
+                local Set = {}
+                if typeof(Value) == "table" then
+                    for Key, Entry in Value do
+                        --// { "A", "B" } or { A = true, B = false } \\--
+                        local Name = typeof(Key) == "number" and Entry or (Entry == true and Key or nil)
+                        if Name ~= nil and table.find(MultiToggle.Values, tostring(Name)) then
+                            Set[tostring(Name)] = true
+                        end
+                    end
+                elseif Value ~= nil and table.find(MultiToggle.Values, tostring(Value)) then
+                    Set[tostring(Value)] = true
+                end
+                return Set, MultiToggle.AllowNull or next(Set) ~= nil
+            end
+
+            if Value == nil then
+                return nil, MultiToggle.AllowNull
+            end
+            if typeof(Value) == "number" and not table.find(MultiToggle.Values, tostring(Value)) then
+                Value = MultiToggle.Values[Value]
+            end
+            local Name = tostring(Value)
+            return Name, table.find(MultiToggle.Values, Name) ~= nil
+        end
+
+        local function IsSame(First: any, Second: any): boolean
+            if typeof(First) ~= "table" or typeof(Second) ~= "table" then
+                return First == Second
+            end
+            for _, Name in MultiToggle.Values do
+                if First[Name] ~= Second[Name] then
+                    return false
+                end
+            end
+            return true
+        end
+
+        function MultiToggle:SetValue(Value: any)
+            if MultiToggle.Disabled then
+                return
+            end
+
+            local Next, Valid = Normalize(Value)
+            if not Valid or IsSame(Next, MultiToggle.Value) then
+                return
+            end
+
+            MultiToggle.Value = Next
+            MultiToggle:Display()
+
+            Library:UpdateConditionalGroups()
+            MultiToggle:RunChanged()
+        end
+
+        function MultiToggle:IsSelected(Name: any): boolean
+            return IsActive(tostring(Name))
+        end
+
+        local function Click(Name: string)
+            if MultiToggle.Multi then
+                local Set = table.clone(MultiToggle.Value)
+                Set[Name] = not Set[Name] or nil
+                MultiToggle:SetValue(Set)
+            elseif MultiToggle.Value == Name then
+                MultiToggle:SetValue(nil) --// only with AllowNull
+            else
+                MultiToggle:SetValue(Name)
+            end
+        end
+
+        local function BuildSegments(Values: { any })
+            if Marker then
+                Marker.MoveTo(nil)
+            end
+            for _, Segment in Segments do
+                Segment.Button:Destroy()
+            end
+            table.clear(Segments)
+            MultiToggle.Values = {}
+
+            for _, Entry in Values do
+                local IsTable = typeof(Entry) == "table"
+                local Name = tostring(IsTable and Entry.Name or Entry)
+                assert(not table.find(MultiToggle.Values, Name), "MultiToggle options need different names: " .. Name)
+                table.insert(MultiToggle.Values, Name)
+
+                local Button = New("TextButton", {
+                    BackgroundTransparency = 1,
+                    Text = "",
+                    Parent = ButtonLayer,
+                })
+                local Pill = MultiToggle.Multi
+                        and MakePill(Button, { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) })
+                    or nil
+
+                local Content = New("Frame", {
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromScale(0.5, 0.5),
+                    Size = UDim2.fromOffset(0, 16),
+                    ZIndex = Button.ZIndex + 1,
+                    Parent = Button,
+                })
+                New("UIListLayout", {
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+                    Padding = UDim.new(0, 8),
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    Parent = Content,
+                })
+
+                local Segment = {
+                    Name = Name,
+                    Text = tostring(IsTable and Entry.Text or Name),
+                    Button = Button,
+                    Pill = Pill,
+                }
+
+                local IconData = IsTable and Entry.Icon and Library:GetCustomIcon(Entry.Icon)
+                if IconData then
+                    Segment.Tinted = not IconData.Custom
+                    Segment.Icon = New("ImageLabel", {
+                        BackgroundTransparency = 1,
+                        Image = IconData.Url,
+                        ImageColor3 = IconData.Custom and "WhiteColor" or "FontColor",
+                        ImageRectOffset = IconData.ImageRectOffset,
+                        ImageRectSize = IconData.ImageRectSize,
+                        ImageTransparency = 0.5,
+                        Size = UDim2.fromOffset(16, 16),
+                        Parent = Content,
+                    })
+                end
+
+                Segment.Label = New("TextLabel", {
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundTransparency = 1,
+                    LayoutOrder = 1,
+                    Size = UDim2.fromOffset(0, 16),
+                    Text = Segment.Text,
+                    TextSize = 15,
+                    TextTransparency = 0.5,
+                    Parent = Content,
+                })
+                table.insert(Segments, Segment)
+
+                local function Hover(Hovered: boolean)
+                    Segment.Hovered = Hovered
+                    if not MultiToggle.Disabled and not IsActive(Name) then
+                        local Goal = Hovered and 0.2 or 0.5
+                        TweenService:Create(Segment.Label, Library.TweenInfo, { TextTransparency = Goal }):Play()
+                        if Segment.Icon then
+                            TweenService:Create(Segment.Icon, Library.TweenInfo, { ImageTransparency = Goal }):Play()
+                        end
+                    end
+                end
+                Button.MouseEnter:Connect(function()
+                    Hover(true)
+                end)
+                Button.MouseLeave:Connect(function()
+                    Hover(false)
+                end)
+                Button.MouseButton1Click:Connect(function()
+                    Click(Name)
+                end)
+            end
+
+            Layout()
+        end
+
+        --// The value for a list of options: what still exists is kept, else the first option (unless AllowNull). \\--
+        local function Resolve(Value: any): any
+            local Result, Valid = Normalize(Value)
+            if Valid then
+                return Result
+            end
+            if MultiToggle.AllowNull or #MultiToggle.Values == 0 then
+                return MultiToggle.Multi and {} or nil
+            end
+            return (Normalize(MultiToggle.Values[1]))
+        end
+
+        function MultiToggle:SetValues(Values: { any })
+            assert(typeof(Values) == "table", "Values must be a table")
+
+            local Old = MultiToggle.Value
+            BuildSegments(Values)
+            MultiToggle.Value = Resolve(Old)
+            MultiToggle:Display()
+
+            local Kept = typeof(Old) ~= "table" and Old == MultiToggle.Value
+            if typeof(Old) == "table" then
+                Kept = true
+                for Name in Old do
+                    Kept = Kept and MultiToggle.Value[Name] == true
+                end
+                for Name in MultiToggle.Value do
+                    Kept = Kept and Old[Name] == true
+                end
+            end
+            if not Kept then
+                Library:UpdateConditionalGroups()
+                MultiToggle:RunChanged()
+            end
+        end
+
+        function MultiToggle:SetText(Text: string)
+            MultiToggle.Text = Text
+            if Label then
+                Label.Text = Text
+            end
+        end
+
+        function MultiToggle:SetSubtext(Text: string)
+            if SubtextLabel then
+                SubtextLabel.Text = Text
+            end
+        end
+
+        function MultiToggle:SetDisabled(Disabled: boolean)
+            MultiToggle.Disabled = Disabled
+
+            if MultiToggle.TooltipTable then
+                MultiToggle.TooltipTable.Disabled = Disabled
+            end
+
+            MultiToggle:Display()
+        end
+
+        function MultiToggle:SetVisible(Visible: boolean)
+            MultiToggle.Visible = Visible
+            Holder.Visible = Visible
+            Section:Resize()
+        end
+
+        if typeof(MultiToggle.Tooltip) == "string" or typeof(MultiToggle.DisabledTooltip) == "string" then
+            MultiToggle.TooltipTable = Library:AddTooltip(MultiToggle.Tooltip, MultiToggle.DisabledTooltip, Holder)
+            MultiToggle.TooltipTable.Disabled = MultiToggle.Disabled
+        end
+
+        BuildSegments(Info.Values)
+        MultiToggle.Value = Resolve(Info.Default)
+        MultiToggle:Display()
+        Library:BindWidth(ButtonLayer, Layout)
+        Holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+            Section:Resize()
+        end)
+        Section:Resize()
+
+        MultiToggle.Holder = Holder
+        MultiToggle.RowHolder = Holder
+        MultiToggle.Section = Section
+        table.insert(Section.Elements, MultiToggle)
+
+        MultiToggle.Default = typeof(MultiToggle.Value) == "table" and table.clone(MultiToggle.Value) or MultiToggle.Value
+
+        if Idx then
+            Options[Idx] = MultiToggle
+        end
+
+        return MultiToggle
+    end
+
     --// Read-only table for showing data: columns, rows, optional header, zebra rows, selection and sorting.
     --// Column widths are measured: pixel columns keep their size, Auto columns fit their content and Fill
     --// columns share what is left. \\--
@@ -10678,7 +11325,7 @@ do
 
             Header = Info.Header,
             Striped = Info.Striped,
-            RowHeight = Info.RowHeight,
+            RowHeight = Info.RowHeight or (Info.Selectable and 28 or 22),
             MaxHeight = Info.MaxHeight,
             Selectable = Info.Selectable,
             EmptyText = Info.EmptyText,
@@ -10865,9 +11512,9 @@ do
 
         local MeasureCache = {}
         local function Measure(Text: string, Size: number): number
-            local Key = Size .. "|" .. Text
+            local Key = Size .. "|" .. Library.DPIScale .. "|" .. Text
             if MeasureCache[Key] == nil then
-                MeasureCache[Key] = math.ceil((Library:GetTextBounds(Text, Library.Scheme.Font, Size, 600)))
+                MeasureCache[Key] = Library:GetLineWidth(Text, Library.Scheme.Font, Size)
             end
 
             return MeasureCache[Key]
@@ -11393,7 +12040,7 @@ do
                     AnchorPoint = Vector2.new(1, 0.5),
                     BackgroundColor3 = "BackgroundColor",
                     Position = UDim2.new(1, -6, 0.5, 0),
-                    Size = UDim2.fromOffset(44, 20),
+                    Size = UDim2.fromOffset(68, math.min(28, PriorityList.RowHeight - 6)),
                     Parent = Row,
                 })
                 table.insert(
@@ -11410,7 +12057,7 @@ do
                 Library:MakeLine(Group, {
                     AnchorPoint = Vector2.new(0.5, 0.5),
                     Position = UDim2.fromScale(0.5, 0.5),
-                    Size = UDim2.fromOffset(1, 10),
+                    Size = UDim2.fromOffset(1, 14),
                 })
 
                 local function MakeMove(IconName: string, Side: number, Direction: number)
@@ -11433,7 +12080,7 @@ do
                         ImageColor3 = "FontColor",
                         ImageTransparency = CanMove and 0.35 or 0.8,
                         Position = UDim2.fromScale(0.5, 0.5),
-                        Size = UDim2.fromOffset(11, 11),
+                        Size = UDim2.fromOffset(16, 16),
                         Parent = Button,
                     })
                     Library:ApplyIcon(Icon, IconName)
@@ -11453,7 +12100,7 @@ do
                 MakeMove("chevron-up", 0, -1)
                 MakeMove("chevron-down", 1, 1)
 
-                local RightReserve = 58
+                local RightReserve = 82
                 if PriorityList.ShowValue and Item.Value ~= "" then
                     local ValueLabel = New("TextLabel", {
                         AnchorPoint = Vector2.new(1, 0.5),
@@ -12124,7 +12771,7 @@ do
                 Parent = ActionRow,
             })
 
-            local ClusterReserve = Info.Multi and 84 or 0
+            local ClusterReserve = Info.Multi and 88 or 0
 
             if Info.Searchable then
                 local SearchIcon = New("ImageLabel", {
@@ -12178,13 +12825,12 @@ do
                     AnchorPoint = Vector2.new(1, 0.5),
                     AutomaticSize = Enum.AutomaticSize.X,
                     BackgroundTransparency = 1,
-                    Position = UDim2.fromScale(1, 0.5),
-                    Size = UDim2.fromOffset(0, 15),
+                    Position = UDim2.new(1, 8, 0.5, 0), --// the buttons bring their own margins
+                    Size = UDim2.fromOffset(0, 30),
                     Parent = ActionRow,
                 })
                 New("UIListLayout", {
                     FillDirection = Enum.FillDirection.Horizontal,
-                    Padding = UDim.new(0, 6),
                     SortOrder = Enum.SortOrder.LayoutOrder,
                     VerticalAlignment = Enum.VerticalAlignment.Center,
                     Parent = Cluster,
@@ -12195,11 +12841,16 @@ do
                         AutomaticSize = Enum.AutomaticSize.X,
                         BackgroundTransparency = 1,
                         LayoutOrder = Order,
-                        Size = UDim2.fromOffset(0, 15),
+                        Size = UDim2.fromOffset(0, 30),
                         Text = BtnText,
-                        TextSize = 12,
+                        TextSize = 13,
                         TextTransparency = 0.45,
                         Parent = Cluster,
+                    })
+                    New("UIPadding", {
+                        PaddingLeft = UDim.new(0, 8),
+                        PaddingRight = UDim.new(0, 8),
+                        Parent = Btn,
                     })
                     Btn.MouseEnter:Connect(function()
                         TweenService:Create(Btn, Library.TweenInfo, { TextTransparency = 0 }):Play()
@@ -12283,7 +12934,7 @@ do
             LayoutOrder = 3,
             Size = UDim2.new(1, 0, 0, 0),
             Visible = false,
-            Parent = Holder,
+            Parent = Section.Unfold or Holder,
         })
         --// The search row unrolls together with the list. \\--
         local ListTop = 6
@@ -13271,6 +13922,9 @@ do
 
         function Dropdown:SetVisible(Visible: boolean)
             Dropdown.Visible = Visible
+            if not Visible and Section.Unfold then
+                MenuTable:Close() --// the list is not inside Holder there
+            end
 
             Holder.Visible = Dropdown.Visible
             Section:Resize()
@@ -14179,7 +14833,7 @@ do
                     ConditionalGroupContainer.Visible = false
                     ConditionalGroup.Visible = false
                     return
-                elseif Element.Type == "Dropdown" then
+                elseif (Element.Type == "Dropdown" or Element.Type == "MultiToggle") then
                     if typeof(Element.Value) == "table" then
                         if not Element.Value[Value] then
                             ConditionalGroupContainer.Visible = false
@@ -14302,7 +14956,7 @@ do
                     ConditionalSectionContainer.Visible = false
                     ConditionalSection.Visible = false
                     return
-                elseif Element.Type == "Dropdown" then
+                elseif (Element.Type == "Dropdown" or Element.Type == "MultiToggle") then
                     if typeof(Element.Value) == "table" then
                         if not Element.Value[Value] then
                             ConditionalSectionContainer.Visible = false
@@ -14792,12 +15446,14 @@ function Library:Notify(...)
             Parent = Holder,
         })
         Library:RegisterIconInstance(CloseButton, "x")
+        local CloseIcon = CloseButton
+        CloseButton = Library:AddTapArea(CloseIcon, 34, 34)
 
         CloseButton.MouseEnter:Connect(function()
-            TweenService:Create(CloseButton, Library.TweenInfo, { ImageTransparency = 0 }):Play()
+            TweenService:Create(CloseIcon, Library.TweenInfo, { ImageTransparency = 0 }):Play()
         end)
         CloseButton.MouseLeave:Connect(function()
-            TweenService:Create(CloseButton, Library.TweenInfo, { ImageTransparency = 0.5 }):Play()
+            TweenService:Create(CloseIcon, Library.TweenInfo, { ImageTransparency = 0.5 }):Play()
         end)
     end
 
@@ -14919,7 +15575,7 @@ function Library:Notify(...)
 
         if Title then
             local X, Y =
-                Library:GetTextBounds(Title.Text, Title.FontFace, Title.TextSize, (NotificationArea.AbsoluteSize.X / Library.DPIScale) - 36 - ExtraWidth - IconWidth - (Data.Closable and 20 or 0))
+                Library:GetTextBlock(Title.Text, Title.FontFace, Title.TextSize, (NotificationArea.AbsoluteSize.X / Library.DPIScale) - 36 - ExtraWidth - IconWidth - (Data.Closable and 20 or 0))
             Title.Size = UDim2.fromOffset(X, Y)
             TitleX = X + IconWidth
             TitleContainer.Size = UDim2.fromOffset(TitleX, math.max(Y, IconLabel and 16 or 0))
@@ -14927,7 +15583,7 @@ function Library:Notify(...)
 
         if Desc then
             local X, Y =
-                Library:GetTextBounds(Desc.Text, Desc.FontFace, Desc.TextSize, (NotificationArea.AbsoluteSize.X / Library.DPIScale) - 36 - ExtraWidth)
+                Library:GetTextBlock(Desc.Text, Desc.FontFace, Desc.TextSize, (NotificationArea.AbsoluteSize.X / Library.DPIScale) - 36 - ExtraWidth)
             Desc.Size = UDim2.fromOffset(X, Y)
             DescX = X
         end
@@ -15310,16 +15966,25 @@ function Library:CreateWindow(WindowInfo)
 
     --// Sizes the title + subtitle stack to fit the sidebar header. Called on
     --// creation, when either text/size changes and when the sidebar resizes. \\--
+    local HeaderWidth = InitialLeftWidth
     local function LayoutTitleText(AreaWidth: number?)
+        HeaderWidth = AreaWidth or HeaderWidth
         if not (WindowTitle and TitleTextHolder) then
             return
         end
 
         local IconWidth = (WindowInfo.Icon and WindowInfo.IconSize.X.Offset + 8) or 0
-        local MaxWidth = math.max((AreaWidth or InitialLeftWidth) - 36, 20) - IconWidth
+        local MaxWidth = math.max(HeaderWidth - 36, 20) - IconWidth
         local TitleSize = WindowInfo.TitleSize or 20
 
-        local TitleX = Library:GetTextBounds(WindowTitle.Text, Library:GetBoldFont(), TitleSize, MaxWidth)
+        --// A title that is slightly too long gets smaller letters before it is cut off. \\--
+        local TitleX = Library:GetLineWidth(WindowTitle.Text, Library:GetBoldFont(), TitleSize)
+        local Smallest = math.max(math.floor(TitleSize * 0.75), 10)
+        while TitleX > MaxWidth and TitleSize > Smallest do
+            TitleSize -= 1
+            TitleX = Library:GetLineWidth(WindowTitle.Text, Library:GetBoldFont(), TitleSize)
+        end
+        WindowTitle.TextSize = TitleSize
         WindowTitle.Size = UDim2.fromOffset(math.min(TitleX, MaxWidth), TitleSize + 2)
 
         local HolderX = math.min(TitleX, MaxWidth)
@@ -15330,7 +15995,7 @@ function Library:CreateWindow(WindowInfo)
 
             if HasSubtitle then
                 local SubtitleSize = WindowInfo.SubtitleSize or 12
-                SubtitleX = Library:GetTextBounds(WindowSubtitle.Text, Library.Scheme.Font, SubtitleSize, MaxWidth)
+                SubtitleX = Library:GetLineWidth(WindowSubtitle.Text, Library.Scheme.Font, SubtitleSize)
                 SubtitleX = math.min(SubtitleX, MaxWidth)
                 WindowSubtitle.Size = UDim2.fromOffset(SubtitleX, SubtitleSize + 2)
                 HolderX = math.max(HolderX, SubtitleX)
@@ -15352,7 +16017,7 @@ function Library:CreateWindow(WindowInfo)
         end
 
         --// Place the whole block (icon + text) in the header. \\--
-        local Width = AreaWidth or InitialLeftWidth
+        local Width = HeaderWidth
         if TitleAlign == "Left" then
             TitleHolder.AnchorPoint = Vector2.new(0, 0)
             TitleHolder.Position = UDim2.new(0, 18, 0, 0)
@@ -15383,8 +16048,8 @@ function Library:CreateWindow(WindowInfo)
         local SettingsGear = New("TextButton", {
             AnchorPoint = Vector2.new(1, 0),
             BackgroundColor3 = "MainColor",
-            Position = UDim2.new(1, -62, 0, 7),
-            Size = UDim2.fromOffset(20, 20),
+            Position = UDim2.new(1, -76, 0, 5),
+            Size = UDim2.fromOffset(28, 28),
             Text = "",
             Visible = false,
             ZIndex = Library.KeybindFrame.ZIndex + 1,
@@ -15398,7 +16063,7 @@ function Library:CreateWindow(WindowInfo)
             ImageColor3 = "FontColor",
             ImageTransparency = 0.35,
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(11, 11),
+            Size = UDim2.fromOffset(14, 14),
             Parent = SettingsGear,
         })
         do
@@ -15806,6 +16471,9 @@ function Library:CreateWindow(WindowInfo)
         WindowSubtitle = New("TextLabel", SubtitleProps)
 
         LayoutTitleText(InitialLeftWidth)
+        table.insert(Library.DPIScaleCallbacks, function()
+            LayoutTitleText()
+        end)
 
         RightWrapper = New("Frame", {
             AnchorPoint = Vector2.new(1, 0.5),
@@ -16054,7 +16722,7 @@ function Library:CreateWindow(WindowInfo)
                 Parent = BottomBar,
             })
 
-            Library:MakeResizable(MainFrame, ResizeButton, function()
+            Library:MakeResizable(MainFrame, Library:AddTapArea(ResizeButton, 34, 34), function()
                 for _, Tab in Library.Tabs do
                     Tab:Resize(true)
                 end
@@ -17448,12 +18116,12 @@ function Library:CreateWindow(WindowInfo)
 
         function Tab:Resize(ResizeWarningBox: boolean?)
             if ResizeWarningBox then
-                local MaximumSize = math.floor(TabContainer.AbsoluteSize.Y / 3.25)
-                local _, YText = Library:GetTextBounds(
+                local MaximumSize = math.floor(TabContainer.AbsoluteSize.Y / Library.DPIScale / 3.25)
+                local _, YText = Library:GetTextBlock(
                     WarningText.Text,
                     Library.Scheme.Font,
                     WarningText.TextSize,
-                    WarningText.AbsoluteSize.X
+                    WarningText.AbsoluteSize.X / Library.DPIScale
                 )
 
                 local YBox = 24 + YText
@@ -17611,8 +18279,8 @@ function Library:CreateWindow(WindowInfo)
                 local SectionArrow = New("ImageLabel", {
                     AnchorPoint = Vector2.new(1, 0.5),
                     BackgroundTransparency = 1,
-                    Position = UDim2.new(1, -14, 0.5, 0),
-                    Size = UDim2.fromOffset(14, 14),
+                    Position = UDim2.new(1, -13, 0.5, 0),
+                    Size = UDim2.fromOffset(16, 16),
                     ImageColor3 = "FontColor",
                     ImageTransparency = 0.5,
                     ScaleType = Enum.ScaleType.Fit,
@@ -17635,17 +18303,20 @@ function Library:CreateWindow(WindowInfo)
                         BackgroundTransparency = 1,
                         ImageColor3 = "FontColor",
                         ImageTransparency = 0.55,
-                        Position = UDim2.new(1, -36, 0.5, 0),
-                        Size = UDim2.fromOffset(14, 14),
+                        Position = UDim2.new(1, -40, 0.5, 0),
+                        Size = UDim2.fromOffset(16, 16),
                         Parent = SectionHeaderBtn,
                     })
                     Library:RegisterIconInstance(PopOutButton, "square-arrow-out-up-right")
 
+                    local PopOutIcon = PopOutButton
+                    PopOutButton = Library:AddTapArea(PopOutIcon, 34, HeaderHeight)
+
                     PopOutButton.MouseEnter:Connect(function()
-                        TweenService:Create(PopOutButton, Library.TweenInfo, { ImageTransparency = 0 }):Play()
+                        TweenService:Create(PopOutIcon, Library.TweenInfo, { ImageTransparency = 0 }):Play()
                     end)
                     PopOutButton.MouseLeave:Connect(function()
-                        TweenService:Create(PopOutButton, Library.TweenInfo, { ImageTransparency = 0.55 }):Play()
+                        TweenService:Create(PopOutIcon, Library.TweenInfo, { ImageTransparency = 0.55 }):Play()
                     end)
                 end
 
@@ -18179,8 +18850,8 @@ function Library:CreateWindow(WindowInfo)
                 local SubSectionArrow = New("ImageLabel", {
                     AnchorPoint = Vector2.new(1, 0.5),
                     BackgroundTransparency = 1,
-                    Position = UDim2.new(1, -8, 0.5, 0),
-                    Size = UDim2.fromOffset(10, 10),
+                    Position = UDim2.new(1, -10, 0.5, 0),
+                    Size = UDim2.fromOffset(14, 14),
                     ImageColor3 = "FontColor",
                     ImageTransparency = 0.5,
                     ScaleType = Enum.ScaleType.Fit,
@@ -18322,7 +18993,7 @@ function Library:CreateWindow(WindowInfo)
             local SectionGroupHolder
             local SectionGroupButtons
             local PillMarker
-            local BarHeight = 42 --// tab bar (30) + its 6px margins
+            local BarHeight = 46 --// tab bar (34) + its 6px margins
 
             do
                 SectionGroupHolder = New("Frame", {
@@ -18354,7 +19025,7 @@ function Library:CreateWindow(WindowInfo)
                 local Track = New("Frame", {
                     BackgroundColor3 = "MainColor",
                     Position = UDim2.fromOffset(6, 6),
-                    Size = UDim2.new(1, -12, 0, 30),
+                    Size = UDim2.new(1, -12, 0, 34),
                     Parent = SectionGroupHolder,
                 })
                 table.insert(
@@ -18378,7 +19049,7 @@ function Library:CreateWindow(WindowInfo)
                 SectionGroupButtons = New("Frame", {
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(6, 6),
-                    Size = UDim2.new(1, -12, 0, 30),
+                    Size = UDim2.new(1, -12, 0, 34),
                     Parent = SectionGroupHolder,
                 })
                 New("UIPadding", {
@@ -19323,7 +19994,7 @@ function Library:CreateWindow(WindowInfo)
         }
 
         function Dialog:Resize()
-            local MaxWidth = MainFrame.AbsoluteSize.X * 0.75
+            local MaxWidth = MainFrame.AbsoluteSize.X / Library.DPIScale * 0.75
             local MinWidth = 400
 
             local TotalButtonWidth = 0
@@ -19344,7 +20015,7 @@ function Library:CreateWindow(WindowInfo)
 
             DialogFrame.Size = UDim2.fromOffset(TargetWidth, 0)
 
-            local _DescX, DescY = Library:GetTextBounds(DescriptionLabel.Text, Library.Scheme.Font, 15, TargetWidth - 30)
+            local _DescX, DescY = Library:GetTextBlock(DescriptionLabel.Text, Library.Scheme.Font, 15, TargetWidth - 30)
             DescriptionLabel.Size = UDim2.new(1, 0, 0, DescY)
 
             local HasElements = false
@@ -19428,7 +20099,7 @@ function Library:CreateWindow(WindowInfo)
 
             local ButtonContainer = New("Frame", {
                 BackgroundTransparency = 1,
-                Size = UDim2.fromOffset(0, 26),
+                Size = UDim2.fromOffset(0, 32),
                 LayoutOrder = ButtonInfo.Order or 0,
                 ZIndex = Library.DialogContentZIndex + 2,
                 Parent = ButtonsHolder,
@@ -19456,7 +20127,7 @@ function Library:CreateWindow(WindowInfo)
                 BackgroundColor3 = BtnColor,
                 BorderColor3 = BtnOutline,
                 ClipsDescendants = true,
-                Size = UDim2.fromOffset(0, 26),
+                Size = UDim2.fromOffset(0, 32),
                 Text = "",
                 AutoButtonColor = false,
                 ZIndex = Library.DialogContentZIndex + 2,
@@ -19518,9 +20189,9 @@ function Library:CreateWindow(WindowInfo)
                 Parent = BtnLabel,
             })
 
-            local LabelX, _ = Library:GetTextBounds(BtnLabel.Text, Library.Scheme.Font, 15, 250)
-            ButtonContainer.Size = UDim2.fromOffset(LabelX + 30, 26)
-            TextBtn.Size = UDim2.fromOffset(LabelX + 30, 26)
+            local LabelX = Library:GetLineWidth(BtnLabel.Text, Library.Scheme.Font, 15)
+            ButtonContainer.Size = UDim2.fromOffset(LabelX + 30, 32)
+            TextBtn.Size = UDim2.fromOffset(LabelX + 30, 32)
 
             local IsActive = WaitTime <= 0
 
@@ -19725,7 +20396,7 @@ function Library:CreateWindow(WindowInfo)
             AnchorPoint = Vector2.new(0.5, 0),
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(Window:GetSidebarWidth(), 0),
-            Size = UDim2.new(0, 8, 1, 0),
+            Size = UDim2.new(0, Library.IsMobile and 16 or 8, 1, 0),
             Text = "",
             ZIndex = DividerLine.ZIndex + 1,
             Parent = MainFrame,
@@ -21479,7 +22150,7 @@ function Library:CreateLoading(LoadingInfo)
         LoadingInfo.Title,
         Library.Scheme.Font,
         20,
-        TitleHolder.AbsoluteSize.X - (LoadingInfo.Icon and (LoadingInfo.IconSize.X.Offset + 6) or 0) - 12
+        TitleHolder.AbsoluteSize.X / Library.DPIScale - (LoadingInfo.Icon and (LoadingInfo.IconSize.X.Offset + 6) or 0) - 12
     )
     local _WindowTitle = New("TextLabel", {
         BackgroundTransparency = 1,
@@ -21692,7 +22363,7 @@ function Library:CreateLoading(LoadingInfo)
         AnchorPoint = Vector2.new(0.5, 1),
         BackgroundTransparency = 1,
         Position = UDim2.new(0.5, 0, 1, 0),
-        Size = UDim2.new(1, 0, 0, 42),
+        Size = UDim2.new(1, 0, 0, 52),
         Visible = false,
         Parent = ErrorFrame,
     })
@@ -21857,7 +22528,7 @@ function Library:CreateLoading(LoadingInfo)
 
     function Loading:RecalculateErrorHeight()
         local TargetWidth = (Loading.ShowSidebar and Loading.ContentWidth or Loading.WindowWidth) - 30
-        local _, ErrorY = Library:GetTextBounds(ErrorLabel.Text, Library.Scheme.Font, 15, TargetWidth)
+        local _, ErrorY = Library:GetTextBlock(ErrorLabel.Text, Library.Scheme.Font, 15, TargetWidth)
 
         ErrorLabel.Size = UDim2.new(1, -30, 0, ErrorY)
 
@@ -21869,7 +22540,7 @@ function Library:CreateLoading(LoadingInfo)
             + 6
             + ErrorY
             + 15
-            + (HasButtons and 48 or 0)
+            + (HasButtons and 58 or 0)
 
         Loading.WindowErrorHeight = RequiredHeight
     end
@@ -21895,7 +22566,7 @@ function Library:CreateLoading(LoadingInfo)
         for Idx, ButtonInfo in Buttons do
             local ButtonContainer = New("Frame", {
                 BackgroundTransparency = 1,
-                Size = UDim2.fromOffset(0, 26),
+                Size = UDim2.fromOffset(0, 32),
                 Parent = ErrorButtonsHolder,
             })
 
@@ -21920,7 +22591,7 @@ function Library:CreateLoading(LoadingInfo)
             local TextBtn = New("TextButton", {
                 BackgroundColor3 = BtnColor,
                 BorderColor3 = BtnOutline,
-                Size = UDim2.fromOffset(0, 26),
+                Size = UDim2.fromOffset(0, 32),
                 Text = "",
                 AutoButtonColor = false,
                 Parent = ButtonContainer,
@@ -21956,9 +22627,9 @@ function Library:CreateLoading(LoadingInfo)
                 Parent = TextBtn,
             })
 
-            local LabelX, _ = Library:GetTextBounds(BtnLabel.Text, Library.Scheme.Font, 15, 250)
-            ButtonContainer.Size = UDim2.fromOffset(LabelX + 30, 26)
-            TextBtn.Size = UDim2.fromOffset(LabelX + 30, 26)
+            local LabelX = Library:GetLineWidth(BtnLabel.Text, Library.Scheme.Font, 15)
+            ButtonContainer.Size = UDim2.fromOffset(LabelX + 30, 32)
+            TextBtn.Size = UDim2.fromOffset(LabelX + 30, 32)
 
             local ActiveColor = typeof(BtnColor) == "Color3" and BtnColor or Library:GetColor(BtnColor)
             local HoverColor = Variant == "Ghost" and Library:GetColor("MainColor") or Library:GetBetterColor(ActiveColor, 10)
