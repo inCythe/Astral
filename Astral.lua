@@ -715,10 +715,11 @@ local Templates = {
         Visible = true,
     },
     MultiToggle = {
-        Text = nil, --// title above the bar
+        Text = nil, --// title of the bar
         Subtext = nil,
         Icon = nil,
         IconColor = nil,
+        Layout = "Inline", --// "Inline": title and bar share a row. "Stacked": title above a full-width bar.
 
         Values = {}, --// { "Name" } or { { Name = "id", Text = "Shown text", Icon = "" } }
         Default = nil, --// name or index, a list of names with Multi; the first option when nil
@@ -2449,7 +2450,18 @@ function Library:SetDPIScale(DPIScale: number)
         local TopBarHeight = cloneref(game:GetService("GuiService")):GetGuiInset().Y
         local Shift = math.max(math.min(TopBarHeight + 6, FreeHeight - 6) - FreeHeight / 2, 0)
 
-        Library.MainFrame.Position = UDim2.new(0.5, -ScaledWidth / 2, 0.5, -ScaledHeight / 2 + Shift)
+        --// Offsets are whole numbers, so half of an odd screen size would put the window, and everything in
+        --// it, between two pixels. The scale part carries the difference. \\--
+        local Screen = Library.MainFrame.Parent.AbsoluteSize
+        local function Center(Full: number, Size: number, Move: number): UDim
+            if Full < 1 then
+                return UDim.new(0.5, -Size / 2 + Move)
+            end
+            local Offset = math.floor(Move - Size / 2)
+            return UDim.new((math.round((Full - Size) / 2 + Move) - Offset) / Full, Offset)
+        end
+        Library.MainFrame.Position =
+            UDim2.new(Center(Screen.X, ScaledWidth, 0), Center(Screen.Y, ScaledHeight, Shift))
     end
 
     for _, Option in Options do
@@ -3470,6 +3482,12 @@ function Library:GetTextBounds(Text: string, Font: Font, Size: number, Width: nu
     return Bounds.X, Bounds.Y
 end
 
+--// Fonts leave more room before a text than after it, so centered text is drawn one pixel too far right.
+--// This moves the text of a centered label back. \\--
+function Library:CenterText(Label: TextLabel)
+    New("UIPadding", { PaddingRight = UDim.new(0, 2), Parent = Label })
+end
+
 --// Shrinks a one-line text until it fits its label (down to 80% of its size); only then it is cut off.
 --// Labels made with New and TextTruncate get this on their own. Options.Width gives the free width for
 --// labels that size themselves, Options.Watch is the frame that width depends on. \\--
@@ -3520,7 +3538,8 @@ function Library:FitText(Label: GuiObject, Options: { Width: (() -> number)?, Wa
 
         local Needed = Library:GetLineWidth(Label.Text, Label.FontFace, BaseSize)
         local Smallest = math.min(BaseSize, math.max(11, math.floor(BaseSize * 0.8)))
-        local Size = Needed <= Width and BaseSize or math.max(Smallest, math.floor(BaseSize * Width / Needed))
+        local Fits = Needed <= Width or Label.TextWrapped --// a wrapped text gets a new line, not smaller letters \\--
+        local Size = Fits and BaseSize or math.max(Smallest, math.floor(BaseSize * Width / Needed))
 
         Applied = Size
         Label.TextSize = Size
@@ -3543,6 +3562,7 @@ function Library:FitText(Label: GuiObject, Options: { Width: (() -> number)?, Wa
     ;((Options and Options.Watch) or Label):GetPropertyChangedSignal("AbsoluteSize"):Connect(Queue)
     Label:GetPropertyChangedSignal("Text"):Connect(Queue)
     Label:GetPropertyChangedSignal("FontFace"):Connect(Queue)
+    Label:GetPropertyChangedSignal("TextWrapped"):Connect(Queue)
     Label:GetPropertyChangedSignal("TextSize"):Connect(function()
         if Label.TextSize ~= Applied then
             Applied = Label.TextSize
@@ -8316,12 +8336,13 @@ do
                 Library.Registry[Button.Label].TextColor3 = "RedColor"
             end
 
+            Library:CenterText(Button.Label)
             ApplyButtonIcon(Button, Button.Icon)
             Library:FitText(Button.Label, {
                 Watch = Base,
                 Width = function()
                     local IconWidth = (Button.IconImage and Button.IconImage.Visible) and 20 or 0
-                    return Base.AbsoluteSize.X / Library.DPIScale - 16 - IconWidth
+                    return Base.AbsoluteSize.X / Library.DPIScale - 18 - IconWidth
                 end,
             })
 
@@ -10588,13 +10609,55 @@ do
         end
 
         local MinusButton, MinusIcon, MinusStroke = MakeStepButton("minus", 1)
-        local ValueLabel = New("TextLabel", {
+        local ValueHolder = New("Frame", {
+            BackgroundColor3 = "FontColor",
             BackgroundTransparency = 1,
             LayoutOrder = 2,
             Size = UDim2.fromOffset(Info.ValueWidth, 28),
-            TextSize = 15,
             Parent = Controls,
         })
+        table.insert(
+            Library.Corners,
+            New("UICorner", {
+                CornerRadius = UDim.new(0, Library.CornerRadius / 2),
+                Parent = ValueHolder,
+            })
+        )
+        local ValueLabel = New("TextLabel", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            TextSize = 15,
+            Parent = ValueHolder,
+        })
+        Library:CenterText(ValueLabel)
+        local ValueBox = New("TextBox", {
+            BackgroundColor3 = "MainColor",
+            ClearTextOnFocus = false,
+            ClipsDescendants = true,
+            Size = UDim2.fromScale(1, 1),
+            Text = "",
+            TextSize = 15,
+            Visible = false,
+            ZIndex = ValueLabel.ZIndex + 2,
+            Parent = ValueHolder,
+        })
+        New("UIStroke", {
+            Color = "AccentColor",
+            Parent = ValueBox,
+        })
+        table.insert(
+            Library.Corners,
+            New("UICorner", {
+                CornerRadius = UDim.new(0, Library.CornerRadius / 2),
+                Parent = ValueBox,
+            })
+        )
+        Library:AddFocusHighlight(ValueBox, nil, {
+            Color = "AccentColor",
+            BackgroundShift = 8,
+        })
+        local ValueTap = Library:AddTapArea(ValueHolder, 0, 0)
+        ValueTap.Size = UDim2.fromScale(1, 1)
         local PlusButton, PlusIcon, PlusStroke = MakeStepButton("plus", 3)
 
         function Stepper:GetText(): string
@@ -10773,6 +10836,40 @@ do
         BindStep(MinusButton, -1)
         BindStep(PlusButton, 1)
 
+        --// Click the number to type one. Enter or clicking away applies it, Escape keeps the old value. \\--
+        ValueTap.MouseEnter:Connect(function()
+            if not Stepper.Disabled then
+                TweenService:Create(ValueHolder, Library.TweenInfo, { BackgroundTransparency = 0.91 }):Play()
+            end
+        end)
+        ValueTap.MouseLeave:Connect(function()
+            TweenService:Create(ValueHolder, Library.TweenInfo, { BackgroundTransparency = 1 }):Play()
+        end)
+        ValueTap.MouseButton1Click:Connect(function()
+            if Stepper.Disabled then
+                return
+            end
+
+            ValueBox.Text = tostring(Stepper.Value)
+            ValueLabel.Visible = false
+            ValueTap.Visible = false
+            ValueBox.Visible = true
+            ValueBox:CaptureFocus()
+            ValueBox.SelectionStart = 1
+            ValueBox.CursorPosition = #ValueBox.Text + 1
+        end)
+        ValueBox.FocusLost:Connect(function(_, Input: InputObject?)
+            ValueBox.Visible = false
+            ValueLabel.Visible = true
+            ValueTap.Visible = true
+
+            local Num = tonumber(ValueBox.Text)
+            local Cancelled = Input and Input.KeyCode == Enum.KeyCode.Escape
+            if Num and Num == Num and not Cancelled then
+                Stepper:SetValue(Num)
+            end
+        end)
+
         if typeof(Stepper.Tooltip) == "string" or typeof(Stepper.DisabledTooltip) == "string" then
             Stepper.TooltipTable = Library:AddTooltip(Stepper.Tooltip, Stepper.DisabledTooltip, Holder)
             Stepper.TooltipTable.Disabled = Stepper.Disabled
@@ -10833,16 +10930,17 @@ do
             Visible = MultiToggle.Visible,
             Parent = Container,
         })
-        New("UIListLayout", {
+        local HolderList = New("UIListLayout", {
             Padding = UDim.new(0, 6),
             SortOrder = Enum.SortOrder.LayoutOrder,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
             Parent = Holder,
         })
 
-        local Label, SubtextLabel
+        local Header, Label, SubtextLabel
+        local IconOffset = Info.Icon and 22 or 0
         if HasTitle or HasSubtext then
-            local IconOffset = Info.Icon and 22 or 0
-            local Header = New("Frame", {
+            Header = New("Frame", {
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 0),
@@ -10937,6 +11035,23 @@ do
             return MultiToggle.Value == Name
         end
 
+        --// How many options fit beside each other to the right of the title, nil when the bar belongs below it.
+        --// A long title may wrap down to half of the row if that saves the bar a line. \\--
+        local function FitBeside(Total: number, Widest: number, Count: number, TitleWidth: number): number?
+            local function Fit(TextWidth: number): number
+                return math.min(math.floor((Total - TextWidth - 8 - Gap) / (Widest + Gap)), Count)
+            end
+
+            local Fitting, Wrapped = Fit(TitleWidth), Fit(Total * 0.5)
+            if Wrapped >= 1 and (Fitting < 1 or math.ceil(Count / Wrapped) < math.ceil(Count / Fitting)) then
+                Fitting = Wrapped
+            end
+            if Fitting < 1 or math.ceil(Count / Fitting) > 3 then
+                return nil
+            end
+            return Fitting
+        end
+
         --// Equal columns, as many as the longest option allows. \\--
         local function Layout()
             local Count = #Segments
@@ -10950,10 +11065,40 @@ do
                 Widest = math.max(Widest, Width + (Segment.Icon and 24 or 0))
             end
 
-            local Available = ButtonLayer.AbsoluteSize.X / Library.DPIScale
-            local Fitting = math.clamp(math.floor((Available + Gap) / (Widest + Gap)), 1, Count)
+            local Total = Holder.AbsoluteSize.X / Library.DPIScale
+            local Beside
+            if Header and Info.Layout ~= "Stacked" then
+                local TitleWidth = Label and Library:GetLineWidth(Label.Text, Library.Scheme.Font, 15) or 0
+                if HasSubtext then
+                    TitleWidth = math.max(TitleWidth, Total * 0.3) --// it wraps, so it needs little
+                end
+                Beside = FitBeside(Total, Widest, Count, TitleWidth + IconOffset)
+            end
+
+            local Fitting = Beside or math.clamp(math.floor((Total - Gap) / (Widest + Gap)), 1, Count)
             local Rows = math.ceil(Count / Fitting)
             local Columns = math.ceil(Count / Rows)
+            local BarWidth = Beside and UDim.new(0, Columns * (Widest + Gap) + Gap) or UDim.new(1, 0)
+
+            HolderList.FillDirection = Beside and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical
+            HolderList.Padding = UDim.new(0, Beside and 8 or 6)
+            if Header then
+                Header.Size = UDim2.new(1, Beside and -(BarWidth.Offset + 8) or 0, 0, 0)
+            end
+            if Label then
+                local LabelHeight = 18
+                if Beside then
+                    local _, TextHeight = Library:GetTextBlock(
+                        Label.Text,
+                        Library.Scheme.Font,
+                        15,
+                        Total - BarWidth.Offset - 8 - IconOffset
+                    )
+                    LabelHeight = math.max(TextHeight, 18)
+                end
+                Label.TextWrapped = Beside ~= nil
+                Label.Size = UDim2.new(1, 0, 0, LabelHeight)
+            end
 
             for Index, Segment in Segments do
                 local Column, Row = (Index - 1) % Columns, (Index - 1) // Columns
@@ -10965,8 +11110,9 @@ do
             end
 
             local Height = Rows * (ButtonHeight + Gap) + Gap
-            if Bar.Size.Y.Offset ~= Height then
-                Bar.Size = UDim2.new(1, 0, 0, Height)
+            local BarSize = UDim2.new(BarWidth, UDim.new(0, Height))
+            if Bar.Size ~= BarSize then
+                Bar.Size = BarSize
                 Section:Resize()
             end
         end
@@ -11184,6 +11330,9 @@ do
                     TextTransparency = 0.5,
                     Parent = Content,
                 })
+                if not Segment.Icon then
+                    Library:CenterText(Segment.Label)
+                end
                 table.insert(Segments, Segment)
 
                 local function Hover(Hovered: boolean)
@@ -11250,6 +11399,7 @@ do
             MultiToggle.Text = Text
             if Label then
                 Label.Text = Text
+                Layout()
             end
         end
 
@@ -11283,7 +11433,7 @@ do
         BuildSegments(Info.Values)
         MultiToggle.Value = Resolve(Info.Default)
         MultiToggle:Display()
-        Library:BindWidth(ButtonLayer, Layout)
+        Library:BindWidth(Holder, Layout)
         Holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
             Section:Resize()
         end)
@@ -11603,7 +11753,10 @@ do
             if typeof(Color) == "Color3" then
                 Props.TextColor3 = Color
             end
-            New("TextLabel", Props)
+            local CellLabel = New("TextLabel", Props)
+            if Props.TextXAlignment == Enum.TextXAlignment.Center then
+                Library:CenterText(CellLabel)
+            end
 
             return Cell
         end
@@ -15867,8 +16020,11 @@ function Library:CreateWindow(WindowInfo)
         until ViewportSize.X > 5 and ViewportSize.Y > 5
     end
 
-    local MaxX = ViewportSize.X - 64
-    local MaxY = ViewportSize.Y - 64
+    --// Phones get a window that is cut to the screen, so buttons stay finger sized. Everywhere else the
+    --// window keeps the size it was asked for and SetDPIScale shrinks it to fit: opening in a small
+    --// Roblox window then looks the same as making the Roblox window small afterwards. \\--
+    local MaxX = Library.IsMobile and ViewportSize.X - 64 or math.huge
+    local MaxY = Library.IsMobile and ViewportSize.Y - 64 or math.huge
 
     Library.OriginalMinSize =
         Vector2.new(math.min(Library.OriginalMinSize.X, MaxX), math.min(Library.OriginalMinSize.Y, MaxY))
@@ -19146,6 +19302,9 @@ function Library:CreateWindow(WindowInfo)
                     TextTransparency = 0.5,
                     Parent = ButtonContent,
                 })
+                if not ButtonIcon then
+                    Library:CenterText(ButtonLabel)
+                end
 
                 local Container = New("Frame", {
                     BackgroundTransparency = 1,
@@ -20178,8 +20337,8 @@ function Library:CreateWindow(WindowInfo)
                 Parent = TextBtn,
             })
             New("UIPadding", {
-                PaddingLeft = UDim.new(0, 15),
-                PaddingRight = UDim.new(0, 15),
+                PaddingLeft = UDim.new(0, 14),
+                PaddingRight = UDim.new(0, 16), --// see CenterText \\--
                 Parent = BtnLabel,
             })
 

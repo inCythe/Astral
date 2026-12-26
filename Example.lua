@@ -197,6 +197,7 @@ ComboSection:AddMultiToggle("ComboSpeed", {
     Text = "Game speed",
     Values = { "1x", "2x", "3x" },
     Default = "2x",
+    Layout = "Inline", -- beside the title (default); "Stacked" puts the bar below it
     Callback = function(Value) end, -- "2x"
 })
 ComboSection:AddMultiToggle("ComboRewards", {
@@ -1856,6 +1857,8 @@ local PresetDropdown = PresetRow:AddDropdown("Show_Preset", { Values = { "Preset
 PresetRow:AddIconButton({ Icon = "pencil", Tooltip = "Rename", Func = function() Library:Notify("Rename preset") end })
 PresetRow:AddIconButton({ Icon = "trash-2", Tooltip = "Delete", Risky = true, Func = function() Library:Notify("Delete preset") end })
 PresetRow:AddIconButton({ Icon = "plus", Tooltip = "New preset", Func = function() Library:Notify("New preset") end })
+PresetSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 100)", Func = function() PresetRow:SetItemWidth(PresetDropdown, 100) end })
+PresetSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 'Fill')", Func = function() PresetRow:SetItemWidth(PresetDropdown, "Fill") end })
 
 PresetSection:AddDivider("Width modes")
 
@@ -1863,6 +1866,10 @@ local WidthRow = PresetSection:AddRow()
 WidthRow:AddButton({ Text = "x1" })
 WidthRow:AddButton({ Text = "x2", Weight = 2 })
 WidthRow:AddButton({ Text = "80px", Width = 80 })
+PresetSection:AddButton({ Text = "Row:SetVisible(false) for 1s", Func = function()
+    WidthRow:SetVisible(false)
+    task.delay(1, function() WidthRow:SetVisible(true) end)
+end })
 
 local AutoRow = PresetSection:AddRow()
 AutoRow:AddIconButton({ Icon = "plus", Text = "Auto", Width = "Auto" })
@@ -1875,6 +1882,7 @@ MixedRow:AddIconButton({ Icon = "search", Tooltip = "Search" })
 
 local StepRow = PresetSection:AddRow()
 StepRow:AddStepper("Show_RowStep", { Text = "Stepper in a row", Min = 0, Max = 20, Default = 5 })
+PresetSection:AddLabel({ Text = "Rows accept AddDropdown, AddIconButton, AddButton, AddInput, AddLabel, AddStepper, AddMultiToggle, AddToggle, AddCheckbox and AddSlider.", DoesWrap = true })
 
 local IconButtonSection = RowsTab:AddSection({ Side = 2, Name = "IconButton", Icon = "mouse-pointer-2" })
 local Showcased = IconButtonSection:AddIconButton("Show_IconButton", { Icon = "settings", Text = "Icon + text", Tooltip = "Hover me", Func = function() Library:Notify("IconButton clicked") end })
@@ -1889,6 +1897,7 @@ end })
 
 local MultiToggleSection = RowsTab:AddSection({ Side = 2, Name = "MultiToggle", Icon = "toggle-left" })
 local ShownModes = MultiToggleSection:AddMultiToggle("Show_MultiToggle", { Text = "One option", Subtext = "The pill slides to it", Values = { "Easy", "Normal", "Hard" }, Default = "Normal" })
+MultiToggleSection:AddMultiToggle("Show_MultiToggleStacked", { Text = "Bar below the title", Layout = "Stacked", Values = { "Easy", "Normal", "Hard" }, Default = "Easy" })
 MultiToggleSection:AddMultiToggle("Show_MultiToggleWrap", { Text = "Many options wrap onto more rows", Values = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }, Default = { "Monday", "Friday" }, Multi = true, AllowNull = true })
 MultiToggleSection:AddMultiToggle("Show_MultiToggleOff", { Values = { "No title", "Disabled" }, Disabled = true })
 MultiToggleSection:AddButton({ Text = "MultiToggle:SetValue('Hard')", Func = function() ShownModes:SetValue("Hard") end })
@@ -1896,15 +1905,6 @@ MultiToggleSection:AddButton({ Text = "MultiToggle:SetValues (add / remove Extre
     ShownModes:SetValues(#ShownModes.Values == 3 and { "Easy", "Normal", "Hard", "Extreme" } or { "Easy", "Normal", "Hard" })
 end })
 MultiToggleSection:AddButton({ Text = "MultiToggle:SetDisabled(true / false)", Func = function() ShownModes:SetDisabled(not ShownModes.Disabled) end })
-
-local RowMethodsSection = RowsTab:AddSection({ Side = 2, Name = "Row methods", Icon = "git-branch" })
-RowMethodsSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 200)", Func = function() PresetRow:SetItemWidth(PresetDropdown, 200) end })
-RowMethodsSection:AddButton({ Text = "Row:SetItemWidth(dropdown, 'Fill')", Func = function() PresetRow:SetItemWidth(PresetDropdown, "Fill") end })
-RowMethodsSection:AddButton({ Text = "Row:SetVisible(false) for 1s", Func = function()
-    WidthRow:SetVisible(false)
-    task.delay(1, function() WidthRow:SetVisible(true) end)
-end })
-RowMethodsSection:AddLabel({ Text = "Rows accept AddDropdown, AddIconButton, AddButton, AddInput, AddLabel, AddStepper, AddMultiToggle, AddToggle, AddCheckbox and AddSlider.", DoesWrap = true })
 
 -- ---------------------------------------------------------------------------
 -- Icons and subtext on every element

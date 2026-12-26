@@ -147,7 +147,7 @@ The root `Library` table contains global state and utility methods.
 | `Library.IsMobile` | boolean | auto | Whether the local device is mobile |
 | `Library.NotifyOnError` | boolean | `false` | Show a notification when a callback errors |
 | `Library.DPIScale` | number | `1` | Current global scale factor set via `Library:SetDPIScale` (percentage / 100) |
-| `Library.AutoDPIScale` | boolean | `true` | Whether the UI scale follows the screen size automatically. While on, the window is capped to fit the viewport with 5% margins on each side |
+| `Library.AutoDPIScale` | boolean | `true` | Whether the UI scale follows the screen size automatically. While on, the window is capped to fit the viewport with 5% margins on each side. In a small Roblox window the UI keeps its `Size` and is scaled down; on phones it is cut to the screen instead |
 | `Library.ShowToggleFrameInKeybinds` | boolean | `true` | Show the toggle checkbox in the keybind list |
 | `Library.HighlightSearchResults` | boolean | `true` | Tint the matching substring of search results with the accent colour |
 | `Library.WaitForIconsOnLoad` | boolean | `true` | Wait for icons to load before creating windows/loading screens |
@@ -521,7 +521,7 @@ local Stepper = Section:AddStepper("Amount", {
 -- Stepper:SetDisabled(bool)  :SetVisible(bool)  :OnChanged(fn)  :RunChanged()
 ```
 
-The buttons dim at the limits.
+The buttons dim at the limits. Click the number to type a value: Enter or clicking away applies it (rounded and kept between `Min` and `Max`), Escape cancels.
 
 ---
 
@@ -532,6 +532,7 @@ A bar like the tabs of a section group. One option at a time (the pill slides to
 ```lua
 local Speed = Section:AddMultiToggle("Speed", {
     Text = "Game speed", Subtext = nil, Icon = nil, -- without Text only the bar shows
+    Layout = "Inline",      -- "Inline" (default, bar to the right of the title) or "Stacked" (full-width bar below it)
     Values = { "1x", "2x", { Name = "3x", Text = "Fast", Icon = "zap" } },
     Default = "2x",         -- name or index; a list of names with Multi; nil picks the first option
     Multi = false,          -- true: several options at once
@@ -544,7 +545,7 @@ local Speed = Section:AddMultiToggle("Speed", {
 -- Speed:SetText  :SetSubtext  :SetDisabled(bool)  :SetVisible(bool)  :OnChanged(fn)  :RunChanged()
 ```
 
-Options that do not fit beside each other wrap onto more rows. SaveManager saves the value, and conditional groups can depend on it like on a dropdown.
+Options that do not fit beside each other wrap onto more rows. An `Inline` bar moves below the title by itself when the section is too narrow for it or it would need more than three rows. SaveManager saves the value, and conditional groups can depend on it like on a dropdown.
 
 ---
 
