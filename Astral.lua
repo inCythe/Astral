@@ -3899,6 +3899,23 @@ local function ScrollbarAncestorsVisible(Scroll: ScrollingFrame): boolean
     return true
 end
 
+--// Top and bottom of the part of a frame that is really on screen: a dropdown list can reach below the
+--// page it is in. The bars are not children of that page, so nothing else cuts them off. \\--
+local function GetVisibleSpan(Frame: GuiObject): (number, number)
+    local Top = Frame.AbsolutePosition.Y
+    local Bottom = Top + Frame.AbsoluteSize.Y
+    local Current: Instance? = Frame.Parent
+    while Current and not Current:IsA("ScreenGui") do
+        if Current:IsA("GuiObject") and Current.ClipsDescendants then
+            local Edge = Current.AbsolutePosition.Y
+            Top = math.max(Top, Edge)
+            Bottom = math.min(Bottom, Edge + Current.AbsoluteSize.Y)
+        end
+        Current = Current.Parent
+    end
+    return Top, Bottom
+end
+
 function Library:AddCustomScrollbar(Scroll: ScrollingFrame)
     if not Scroll or not Scroll:IsA("ScrollingFrame") then
         return
@@ -4073,13 +4090,11 @@ function Library:AddCustomScrollbar(Scroll: ScrollingFrame)
                 return
             end
 
-            --// CanvasPosition is in the scroll's own (unscaled) units, so the
-            --// pointer delta is converted into the same space before mapping
-            --// across the remaining track distance. \\--
+            --// CanvasPosition is in screen pixels, the thumb and its track in
+            --// interface units. \\--
             local LayerScale = State.LayerScale()
-            local FrameH  = Scroll.AbsoluteSize.Y / LayerScale
-            local Travel  = math.max(FrameH - 4 - Thumb.Size.Y.Offset, 1)
-            local MaxScroll = math.max((Scroll.AbsoluteCanvasSize.Y - Scroll.AbsoluteSize.Y) / LayerScale, 1)
+            local Travel  = math.max(Track.Size.Y.Offset - Thumb.Size.Y.Offset, 1)
+            local MaxScroll = math.max(Scroll.AbsoluteCanvasSize.Y - Scroll.AbsoluteSize.Y, 1)
             local Delta = ((MoveInput.Position.Y - StartY) / LayerScale) * (MaxScroll / Travel)
             Scroll.CanvasPosition = Vector2.new(
                 Scroll.CanvasPosition.X,
@@ -4136,8 +4151,9 @@ do
 
         local AbsPos, AbsSize = Scroll.AbsolutePosition, Scroll.AbsoluteSize
         local Canvas = Scroll.AbsoluteCanvasSize
+        local Top, Bottom = GetVisibleSpan(Scroll)
 
-        if not ScrollbarAncestorsVisible(Scroll) or AbsSize.Y < 8 or Canvas.Y <= AbsSize.Y + 1 then
+        if not ScrollbarAncestorsVisible(Scroll) or Bottom - Top < 8 or Canvas.Y <= AbsSize.Y + 1 then
             if Thumb.Visible then
                 Thumb.Visible = false
                 Track.Visible = false
@@ -4158,15 +4174,15 @@ do
         end
 
         local PosX = (AbsPos.X - OriginX) / Scale
-        local PosY = (AbsPos.Y - OriginY) / Scale
+        local PosY = (Top - OriginY) / Scale
         local SizeX = AbsSize.X / Scale
         local SizeY = AbsSize.Y / Scale
         local CanvasY = Canvas.Y / Scale
-        local ScrollY = Scroll.CanvasPosition.Y
+        local ScrollY = Scroll.CanvasPosition.Y / Scale
 
         local Pad = 2
-        local Rail = math.max(SizeY - Pad * 2, 1)
-        local ThumbHeight = math.clamp(SizeY * (SizeY / CanvasY), math.min(24, Rail), Rail) --// lists are shorter than 24 while they open
+        local Rail = math.max((Bottom - Top) / Scale - Pad * 2, 1)
+        local ThumbHeight = math.clamp(Rail * (SizeY / CanvasY), math.min(24, Rail), Rail) --// lists are shorter than 24 while they open
         local MaxScroll = math.max(CanvasY - SizeY, 1)
         local Progress = math.clamp(ScrollY / MaxScroll, 0, 1)
 
